@@ -4,6 +4,7 @@ import dev.cerios.maugame.mauengine.card.CardType;
 import dev.cerios.maugame.mauengine.game.action.*;
 import dev.cerios.maugame.websocket.dto.action.*;
 import dev.cerios.maugame.websocket.dto.player.PlayerDto;
+import org.mapstruct.Context;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.Named;
@@ -16,22 +17,15 @@ public abstract class ActionMapper {
     @Autowired
     protected PlayerMapper playerMapper;
 
-    @Mapping(target = "playerDto", expression = "java(playerMapper.toPublicDto(action.player()))")
-    public abstract PlayerActionDto toDto(ActivateAction action);
-
-    @Mapping(target = "playerDto", expression = "java(playerMapper.toPublicDto(action.player()))")
-    public abstract PlayerActionDto toDto(DeactivateAction action);
-
     @Mapping(target = "cards", source = "action.cardsDrawn")
-    public abstract DrawActionDto toDto(DrawAction action);
+    public abstract DrawActionDto toVisibleDraw(DrawAction action);
+
+    @Mapping(target = "playerDto", expression = "java(playerMapper.toPublicDto(action.player()))")
+    @Mapping(target = "count", expression = "java(action.cardsDrawn().size())")
+    @Mapping(target = "type", constant = "HIDDEN_DRAW")
+    public abstract HiddenDrawDto toHiddenDraw(DrawAction action);
 
     public abstract EndActionDto toDto(EndAction action);
-
-    @Mapping(target = "playerDto", expression = "java(playerMapper.toPublicDto(action.player()))")
-    public abstract HiddenDrawDto toDto(HiddenDrawAction action);
-
-    @Mapping(target = "playerDto", expression = "java(playerMapper.toPublicDto(action.player()))")
-    public abstract PlayerActionDto toDto(LoseAction action);
 
     @Mapping(target = "playerDto", expression = "java(playerMapper.toPublicDto(action.player()))")
     public abstract PlayerActionDto toDto(PassAction action);
@@ -51,8 +45,8 @@ public abstract class ActionMapper {
     @Mapping(target = "expireAtMs", source = "action.expireAtMs")
     public abstract PlayerShiftActionDto toDto(PlayerShiftAction action);
 
-    @Mapping(target = "playerDto", expression = "java(mapRegisterPlayer(action))")
-    public abstract RegisterActionDto toDto(RegisterAction action);
+    @Mapping(target = "playerDto", expression = "java(mapRegisterPlayer(action, isMe))")
+    public abstract RegisterActionDto toDto(RegisterAction action, @Context boolean isMe);
 
     @Mapping(target = "playerDto", expression = "java(playerMapper.toPublicDto(action.player()))")
     public abstract RemovePlayerActionDto toDto(RemovePlayerAction action);
@@ -66,9 +60,6 @@ public abstract class ActionMapper {
 
     public abstract CardActionDto toDto(StartPileAction action);
 
-    @Mapping(target = "playerDto", expression = "java(playerMapper.toPublicDto(action.player()))")
-    public abstract PlayerActionDto toDto(WinAction action);
-
     public abstract ReadyActionDto toDto(ReadyAction action);
 
     public abstract UnreadyActionDto toDto(UnreadyAction action);
@@ -77,8 +68,8 @@ public abstract class ActionMapper {
 
     public abstract LeaderActionDto toDto(LeaderAction action);
 
-    protected PlayerDto mapRegisterPlayer(RegisterAction action) {
-        return action.isMe() ? playerMapper.toPrivateDto(action.player()) : playerMapper.toPublicDto(action.player());
+    protected PlayerDto mapRegisterPlayer(RegisterAction action, boolean isMe) {
+        return isMe ? playerMapper.toPrivateDto(action.player()) : playerMapper.toPublicDto(action.player());
     }
 
     @Named("typeGetter")

@@ -1,14 +1,10 @@
 package dev.cerios.maugame.mauengine.player;
 
-import dev.cerios.maugame.mauengine.game.action.Action;
+import java.util.UUID;
 
 public class NpcPlayer extends Player {
 
-    NpcPlayer(String playerId, String username) {
-        super(playerId, username, null);
-    }
-
-    @Override
-    void trigger(Action action) {
+    NpcPlayer(String playerId, String username, UUID gameId) {
+        super(playerId, username, gameId);
     }
 }

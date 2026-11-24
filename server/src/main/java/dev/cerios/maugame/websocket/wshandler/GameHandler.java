@@ -1,8 +1,8 @@
 package dev.cerios.maugame.websocket.wshandler;
 
-import dev.cerios.maugame.mauengine.exception.GameException;
 import dev.cerios.maugame.mauengine.game.GamePlayer;
 import dev.cerios.maugame.websocket.event.DisconnectEvent;
+import dev.cerios.maugame.websocket.event.ReconnectEvent;
 import dev.cerios.maugame.websocket.exception.MauTimeoutException;
 import dev.cerios.maugame.websocket.exception.RateLimitException;
 import dev.cerios.maugame.websocket.message.ErrorMessage;
@@ -35,7 +35,7 @@ public class GameHandler extends TextWebSocketHandler {
     private final ApplicationEventPublisher publisher;
 
     @Override
-    public void afterConnectionEstablished(@NonNull WebSocketSession s) throws GameException, IOException {
+    public void afterConnectionEstablished(@NonNull WebSocketSession s) throws IOException {
         final var session = new ConcurrentWebSocketSessionDecorator(s, 10_000, 4096);
         var attributes = session.getAttributes();
 
@@ -57,9 +57,9 @@ public class GameHandler extends TextWebSocketHandler {
             .orElse(false);
 
         if (isReconnect) {
+            // TODO(reconnect): unfinished, the reconnecting player gets no game state yet (see RECONNECT_TODO.md)
             store.registerReplaceSession(player, session);
-            var game = store.getGame(player.getPlayerId()).orElseThrow();
-            game.sendCurrentStateTo(player.getPlayerId());
+            publisher.publishEvent(new ReconnectEvent(player));
         } else store.registerSession(player, session);
     }
 

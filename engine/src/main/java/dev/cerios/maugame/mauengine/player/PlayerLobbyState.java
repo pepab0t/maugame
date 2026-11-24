@@ -1,7 +1,6 @@
 package dev.cerios.maugame.mauengine.player;
 
 import dev.cerios.maugame.mauengine.exception.GameException;
-import dev.cerios.maugame.mauengine.game.GameEventListener;
 import dev.cerios.maugame.mauengine.game.GamePlayer;
 import dev.cerios.maugame.mauengine.game.action.*;
 import lombok.Getter;
@@ -27,12 +26,11 @@ public class PlayerLobbyState extends PlayerReadyStorage {
     private final int minPlayers;
     private final int maxPlayers;
     private final UUID gameId;
-    @Getter
-    private final ActionPublisher actionPublisher;
+    private final ActionPublisher publisher;
     private final Consumer<Collection<Player>> stateSwitcher;
 
-    PlayerLobbyState(UUID gameId, Consumer<Collection<Player>> stateSwitcher, ActionPublisherBuilder publisherBuilder) {
-        this(2, 5, gameId, stateSwitcher, publisherBuilder);
+    PlayerLobbyState(UUID gameId, Consumer<Collection<Player>> stateSwitcher, ActionPublisher actionPublisher) {
+        this(2, 5, gameId, stateSwitcher, actionPublisher);
     }
 
     PlayerLobbyState(
@@ -40,45 +38,44 @@ public class PlayerLobbyState extends PlayerReadyStorage {
         int maxPlayers,
         UUID gameId,
         Consumer<Collection<Player>> stateSwitcher,
-        ActionPublisherBuilder builder
+        ActionPublisher actionPublisher
     ) {
         this.minPlayers = minPlayers;
         this.maxPlayers = maxPlayers;
-        this.actionPublisher = builder.withPlayers(players::valueList).build();
+        this.publisher = actionPublisher;
         this.gameId = gameId;
         this.stateSwitcher = stateSwitcher;
     }
 
     @Override
-    public Player registerPlayer(String username, GameEventListener eventListener) throws GameException {
+    public Player registerPlayer(String username) throws GameException {
         if (usernames.containsKey(username))
             throw new GameException("Username `" + username + "` is given");
         if (players.size() >= maxPlayers) {
             throw new GameException("Too many players");
         }
-        var player = PlayerFactory.createPlayer(username, eventListener);
+        var player = PlayerFactory.createPlayer(username, gameId);
         var playerId = player.getPlayerId();
 
         usernames.put(username, player);
         players.put(playerId, player);
         readyStates.put(playerId, new Ready(player));
 
-        actionPublisher.publishActionExcludingPlayer(new RegisterAction(gameId, player, false), playerId);
-        actionPublisher.publishAction(player, new RegisterAction(gameId, player, true));
-        actionPublisher.publishAction(player, new PlayersAction(getPlayersCopy()));
+        publisher.publish(new RegisterAction(gameId, player));
+        publisher.publish(new PlayersAction(List.copyOf(players.valueList())), player);
         if (leader == null) {
             leader = player;
-            actionPublisher.publishActionToAll(new LeaderAction(leader.getUsername()));
+            publisher.publish(new LeaderAction(leader.getUsername()));
         } else {
-            actionPublisher.publishAction(player, new LeaderAction(leader.getUsername()));
+            publisher.publish(new LeaderAction(leader.getUsername()), player);
         }
         for (var r : readyStates.values()) {
             if (r.set(false))
-                actionPublisher.publishActionExcludingPlayer(new UnreadyAction(r.getPlayer().getUsername()), playerId);
+                publisher.publishExcluding(new UnreadyAction(r.getPlayer().getUsername()), player);
         }
         for (var p : players.values()) {
             if (p instanceof NpcPlayer npc)
-                actionPublisher.publishAction(player, new ReadyAction(npc.getUsername()));
+                publisher.publish(new ReadyAction(npc.getUsername()), player);
         }
         return player;
     }
@@ -95,18 +92,18 @@ public class PlayerLobbyState extends PlayerReadyStorage {
         if (usernames.containsKey(username))
             throw new GameException("Username `" + username + "` is given");
 
-        var npc = PlayerFactory.createNpcPlayer(username);
+        var npc = PlayerFactory.createNpcPlayer(username, gameId);
         var playerId = npc.getPlayerId();
 
         usernames.put(username, npc);
         players.put(playerId, npc);
         readyStates.put(playerId, new NpcReady(npc));
 
-        actionPublisher.publishActionToAll(new RegisterAction(gameId, npc, false));
+        publisher.publish(new RegisterAction(gameId, npc));
         for (var r : readyStates.values()) {
-            if (r.set(false)) actionPublisher.publishActionToAll(new UnreadyAction(r.getPlayer().getUsername()));
+            if (r.set(false)) publisher.publish(new UnreadyAction(r.getPlayer().getUsername()));
         }
-        actionPublisher.publishActionToAll(new ReadyAction(npc.getUsername()));
+        publisher.publish(new ReadyAction(npc.getUsername()));
         return npc;
     }
 
@@ -124,14 +121,14 @@ public class PlayerLobbyState extends PlayerReadyStorage {
             return;
         } else if (leader == player) {
             leader = nonNpcs.getFirst();
-            actionPublisher.publishActionToAll(new LeaderAction(leader.getUsername()));
+            publisher.publish(new LeaderAction(leader.getUsername()));
         }
 
         for (var ready : readyStates.values()) {
             if (ready.set(false))
-                actionPublisher.publishActionToAll(new UnreadyAction(ready.getPlayer().getUsername()));
+                publisher.publish(new UnreadyAction(ready.getPlayer().getUsername()));
         }
-        actionPublisher.publishActionToAll(new RemovePlayerAction(player, 0));
+        publisher.publish(new RemovePlayerAction(player, 0));
     }
 
     public void removePlayerByUsername(String username) {
@@ -140,7 +137,9 @@ public class PlayerLobbyState extends PlayerReadyStorage {
             .findFirst()
             .ifPresentOrElse(
                 player -> {
-                    player.trigger(new DisqualifiedAction("Your username is taken by registered player."));
+                    publisher.publish(
+                        new DisqualifiedAction("Your username is taken by registered player.", player)
+                    );
                     removePlayer(player.getPlayerId());
                 },
                 () -> log.debug("Player with username `{}` is not in the game.", username)
@@ -162,10 +161,10 @@ public class PlayerLobbyState extends PlayerReadyStorage {
         removePlayerInternal(playerKick.getPlayerId());
         for (var ready : readyStates.values()) {
             if (ready.set(false))
-                actionPublisher.publishActionToAll(new UnreadyAction(ready.getPlayer().getUsername()));
+                publisher.publish(new UnreadyAction(ready.getPlayer().getUsername()));
         }
-        actionPublisher.publishAction(playerKick, new DisqualifiedAction());
-        actionPublisher.publishActionExcludingPlayer(new RemovePlayerAction(playerKick, 0), playerKick.getPlayerId());
+        publisher.publish(new DisqualifiedAction(playerKick));
+        publisher.publish(new RemovePlayerAction(playerKick, 0));
     }
 
     private Player removePlayerInternal(String playerId) {
@@ -195,8 +194,17 @@ public class PlayerLobbyState extends PlayerReadyStorage {
         return players.valueList();
     }
 
-    public List<Player> getPlayersCopy() {
-        return List.copyOf(players.valueList());
+    // TODO(reconnect): part of the unfinished reconnect snapshot, see GameCore#getCurrentState
+    public List<Action> getCurrentState() {
+        List<Action> actions = new LinkedList<>();
+        actions.add(new PlayersAction(List.copyOf(players.valueList())));
+        if (leader != null)
+            actions.add(new LeaderAction(leader.getUsername()));
+        for (var p : players.valueList()) {
+            if (readyStates.get(p.getPlayerId()).get())
+                actions.add(new ReadyAction(p.getUsername()));
+        }
+        return actions;
     }
 
     @Override
@@ -210,7 +218,7 @@ public class PlayerLobbyState extends PlayerReadyStorage {
             return;
         }
 
-        actionPublisher.publishActionToAll(new ReadyAction(ready.getPlayer().getUsername()));
+        publisher.publish(new ReadyAction(ready.getPlayer().getUsername()));
 
         log.debug("{}: {} ready", gameId, ready.getPlayer());
 
@@ -231,7 +239,7 @@ public class PlayerLobbyState extends PlayerReadyStorage {
             log.trace("game {}: players {} ready status false not changed", gameId, playerId);
             return;
         }
-        actionPublisher.publishActionToAll(new UnreadyAction(ready.getPlayer().getUsername()));
+        publisher.publish(new UnreadyAction(ready.getPlayer().getUsername()));
     }
 
     public void listenStart(List<Consumer<UUID>> listeners) {

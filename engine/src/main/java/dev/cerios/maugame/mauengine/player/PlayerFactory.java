@@ -1,14 +1,14 @@
 package dev.cerios.maugame.mauengine.player;
 
-import dev.cerios.maugame.mauengine.game.GameEventListener;
+import java.util.UUID;
 
 public class PlayerFactory {
 
-    public static Player createNpcPlayer(String username) {
-        return new NpcPlayer(PlayerIdGenerator.generate(), username);
+    public static Player createNpcPlayer(String username, UUID gameId) {
+        return new NpcPlayer(PlayerIdGenerator.generate(), username, gameId);
     }
 
-    public static Player createPlayer(String username, GameEventListener eventListener) {
-        return new Player(PlayerIdGenerator.generate(), username, eventListener);
+    public static Player createPlayer(String username, UUID gameId) {
+        return new Player(PlayerIdGenerator.generate(), username, gameId);
     }
 }

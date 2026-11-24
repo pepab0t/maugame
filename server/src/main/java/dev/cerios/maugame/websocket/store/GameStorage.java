@@ -7,7 +7,7 @@ import dev.cerios.maugame.mauengine.game.GamePlayer;
 import dev.cerios.maugame.websocket.config.MauSettings;
 import dev.cerios.maugame.websocket.exception.LobbyAlreadyExistsException;
 import dev.cerios.maugame.websocket.exception.NotFoundException;
-import dev.cerios.maugame.websocket.service.MessageSender;
+import dev.cerios.maugame.websocket.service.ActionDispatcher;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -26,20 +26,20 @@ import static dev.cerios.maugame.mauengine.locking.LockUtils.runLocked;
 public class GameStorage {
 
     private final GameFactory gameFactory;
-    private final MessageSender distributor;
     private final PlayerStore storage;
-    private final ReadWriteLock lock = new ReentrantReadWriteLock();
+    private final ActionDispatcher dispatcher;
+    private final MauSettings mauSettings;
 
     private final LinkedHashMap<UUID, NamedGame> publicGames = new LinkedHashMap<>();
     private final HashMap<UUID, NamedGame> privateGames = new HashMap<>();
     private final HashMap<String, UUID> gameRefs = new HashMap<>();
-    private final MauSettings mauSettings;
+    private final ReadWriteLock lock = new ReentrantReadWriteLock();
 
     public GamePlayer registerToRandom(String username, boolean isPriorityPlayer) {
         return runLocked(
             lock.writeLock(), () -> resolveRandomGame(game -> {
                 log.debug("found random game `{}` for player `{}`", game.getId(), username);
-                var player = game.registerPlayer(username, distributor::enqueue, isPriorityPlayer);
+                var player = game.registerPlayer(username, isPriorityPlayer);
                 storage.registerGame(player.getPlayerId(), game);
                 log.info("player {} registered to random game {}", player, game.getId());
                 return player;
@@ -66,7 +66,7 @@ public class GameStorage {
             }
         );
 
-        var player = ng.game().registerPlayer(username, distributor::enqueue, isPriorityPlayer);
+        var player = ng.game().registerPlayer(username, isPriorityPlayer);
         storage.registerGame(player.getPlayerId(), ng.game());
         return player;
     }
@@ -74,7 +74,7 @@ public class GameStorage {
     public GamePlayer registerToNew(String username, String gameName, boolean isPrivate)
         throws LobbyAlreadyExistsException {
 
-        var newGame = gameFactory.createGame(mauSettings);
+        var newGame = gameFactory.createGame(mauSettings, dispatcher);
         runLocked(
             lock.writeLock(), () -> {
                 if (gameRefs.containsKey(gameName)) {
@@ -90,7 +90,7 @@ public class GameStorage {
         newGame.listenStart(this::remove);
 
         try {
-            var player = newGame.registerPlayer(username, distributor::enqueue);
+            var player = newGame.registerPlayer(username);
             storage.registerGame(player.getPlayerId(), newGame);
             return player;
         } catch (GameException e) {
@@ -114,7 +114,7 @@ public class GameStorage {
     }
 
     private Game createAndStorePublicGame() {
-        var g = gameFactory.createGame(mauSettings);
+        var g = gameFactory.createGame(mauSettings, dispatcher);
         publicGames.putLast(g.getId(), new NamedGame(g));
         g.listenStart(this::remove);
         return g;

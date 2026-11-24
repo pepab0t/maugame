@@ -3,11 +3,7 @@ package dev.cerios.maugame.mauengine.player;
 import dev.cerios.maugame.mauengine.exception.GameException;
 import dev.cerios.maugame.mauengine.exception.MauEngineBaseException;
 import dev.cerios.maugame.mauengine.exception.NotSupportedOperation;
-import dev.cerios.maugame.mauengine.game.GameEventListener;
-import dev.cerios.maugame.mauengine.game.action.EndAction;
-import dev.cerios.maugame.mauengine.game.action.PlayerShiftAction;
-import dev.cerios.maugame.mauengine.game.action.RemovePlayerAction;
-import dev.cerios.maugame.mauengine.game.action.SendRankAction;
+import dev.cerios.maugame.mauengine.game.action.*;
 import lombok.Getter;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,24 +41,13 @@ class PlayerRunningStateTest {
     private ActionPublisher actionPublisher;
 
     @Mock
-    private ActionPublisherBuilder actionPublisherBuilder;
-
-    @Mock
-    private GameEventListener eventListener1;
-
-    @Mock
-    private GameEventListener eventListener2;
-
-    @Mock
-    private GameEventListener eventListener3;
-
-    @Mock
     private ScheduledExecutorService mockExecutor;
 
     @Mock
     private ScheduledFuture<?> mockFuture;
 
     private PlayerRunningState playerRunningState;
+    private UUID gameId;
     private Random random;
     private ReadWriteLock globalLock;
     private List<Player> testPlayers;
@@ -71,20 +56,18 @@ class PlayerRunningStateTest {
 
     @BeforeEach
     void setUp() {
+        gameId = UUID.randomUUID();
         random = new Random(42); // Fixed seed for predictable tests
         globalLock = new ReentrantReadWriteLock();
 
         // Create test players
         testPlayers = List.of(
-            new Player("player1", "user1", eventListener1),
-            new Player("player2", "user2", eventListener2),
-            new Player("player3", "user3", eventListener3)
+            new Player("player1", "user1", gameId),
+            new Player("player2", "user2", gameId),
+            new Player("player3", "user3", gameId)
         );
 
         scores = new HashMap<>();
-
-        when(actionPublisherBuilder.build()).thenReturn(actionPublisher);
-        when(actionPublisherBuilder.withPlayers(any())).thenReturn(actionPublisherBuilder);
     }
 
     @AfterEach
@@ -107,14 +90,14 @@ class PlayerRunningStateTest {
     private PlayerRunningState createPlayerRunningStateWithMockExecutor() {
         doReturn(mockFuture).when(mockExecutor).schedule(any(Runnable.class), anyLong(), any(TimeUnit.class));
         return new PlayerRunningState(
-            UUID.randomUUID(),
+            gameId,
             random,
             testPlayers,
             scores,
             turnTimeoutMs,
             stateSwitcher,
             globalLock,
-            actionPublisherBuilder,
+            actionPublisher,
             mockExecutor,
             _ -> {},
             1000
@@ -125,14 +108,14 @@ class PlayerRunningStateTest {
     void constructor_ShouldInitializeCorrectly() {
         // When
         playerRunningState = new PlayerRunningState(
-            UUID.randomUUID(),
+            gameId,
             random,
             testPlayers,
             scores,
             turnTimeoutMs,
             stateSwitcher,
             globalLock,
-            actionPublisherBuilder,
+            actionPublisher,
             _ -> {},
             1000
         );
@@ -142,10 +125,10 @@ class PlayerRunningStateTest {
         assertNotNull(playerRunningState);
         assertEquals(3, playerRunningState.getPlayers().size());
         assertNotNull(playerRunningState.getCurrentPlayer());
-        assertNotNull(playerRunningState.getActionPublisher());
+        assertThat(playerRunningState.getPlayers()).allSatisfy(p -> assertEquals(gameId, p.getGameId()));
         assertTrue(playerRunningState.getPlayerRank().isEmpty());
 
-        verify(actionPublisher).publishActionToAll(any(PlayerShiftAction.class));
+        verify(actionPublisher).publish(any(PlayerShiftAction.class));
     }
 
     @Test
@@ -160,7 +143,7 @@ class PlayerRunningStateTest {
         assertEquals(3, players.size());
         assertThrows(
             UnsupportedOperationException.class,
-            () -> players.add(new Player("newId", "newUser", eventListener1))
+            () -> players.add(new Player("newId", "newUser", gameId))
         );
     }
 
@@ -186,7 +169,7 @@ class PlayerRunningStateTest {
         // When & Then
         assertThrows(
             NotSupportedOperation.class,
-            () -> playerRunningState.registerPlayer("newUser", eventListener1)
+            () -> playerRunningState.registerPlayer("newUser")
         );
     }
 
@@ -237,9 +220,8 @@ class PlayerRunningStateTest {
         playerRunningState.initializePlayer();
         Player currentPlayer = playerRunningState.getCurrentPlayer();
 
-        PlayerRunningState.BiFunctionChecked<ActionPublisher, Player, Boolean> playerFunction =
-            (publisher, player) -> {
-                assertEquals(actionPublisher, publisher);
+        PlayerRunningState.FunctionChecked<Player, Boolean> playerFunction =
+            player -> {
                 assertEquals(currentPlayer, player);
                 return false; // Don't win
             };
@@ -251,7 +233,7 @@ class PlayerRunningStateTest {
         // Verify poke was called (future should be cancelled)
         verify(mockFuture).cancel(true);
         // Verify next player shift
-        verify(actionPublisher, atLeast(2)).publishActionToAll(any(PlayerShiftAction.class));
+        verify(actionPublisher, atLeast(2)).publish(any(PlayerShiftAction.class));
     }
 
     @Test
@@ -262,14 +244,14 @@ class PlayerRunningStateTest {
         Player currentPlayer = playerRunningState.getCurrentPlayer();
 
         // Find a non-current player
-        String nonCurrentPlayerId = testPlayers.stream()
+        Player nonCurrentPlayer = testPlayers.stream()
             .filter(p -> !p.getPlayerId().equals(currentPlayer.getPlayerId()))
             .findFirst()
-            .get()
-            .getPlayerId();
+            .get();
+        String nonCurrentPlayerId = nonCurrentPlayer.getPlayerId();
 
-        PlayerRunningState.BiFunctionChecked<ActionPublisher, Player, Boolean> playerFunction =
-            (publisher, player) -> false;
+        PlayerRunningState.FunctionChecked<Player, Boolean> playerFunction =
+            player -> false;
 
         // When & Then
         GameException exception = assertThrows(
@@ -277,7 +259,7 @@ class PlayerRunningStateTest {
             () -> playerRunningState.getPlayerForPlay(nonCurrentPlayerId, playerFunction)
         );
 
-        assertEquals("It's not a player's turn.", exception.getMessage());
+        assertEquals("It's not a %s's turn.".formatted(nonCurrentPlayer.getUsername()), exception.getMessage());
     }
 
     @Test
@@ -287,8 +269,8 @@ class PlayerRunningStateTest {
         playerRunningState.initializePlayer();
         Player currentPlayer = playerRunningState.getCurrentPlayer();
 
-        PlayerRunningState.BiFunctionChecked<ActionPublisher, Player, Boolean> winFunction =
-            (_, _) -> true; // Player wins
+        PlayerRunningState.FunctionChecked<Player, Boolean> winFunction =
+            _ -> true; // Player wins
 
         // When
         playerRunningState.getPlayerForPlay(currentPlayer.getPlayerId(), winFunction);
@@ -298,15 +280,15 @@ class PlayerRunningStateTest {
         assertTrue(currentPlayer.isFinished());
         assertEquals(1, playerRunningState.getPlayerRank().size());
         assertEquals(currentPlayer.getUsername(), playerRunningState.getPlayerRank().get(0));
-        verify(actionPublisher).publishActionToAll(any(SendRankAction.class));
+        verify(actionPublisher).publish(any(SendRankAction.class));
     }
 
     @Test
     void getPlayerForPlay_shouldAddCandidateWhenOnlyOnePlayerLeft() throws Exception {
         // Given
         List<Player> twoPlayers = List.of(
-            new Player("player1", "user1", eventListener1),
-            new Player("player2", "user2", eventListener2)
+            new Player("player1", "user1", gameId),
+            new Player("player2", "user2", gameId)
         );
 
         var switcher = new Consumer<Collection<Player>>() {
@@ -320,14 +302,14 @@ class PlayerRunningStateTest {
         };
 
         playerRunningState = new PlayerRunningState(
-            UUID.randomUUID(),
+            gameId,
             random,
             twoPlayers,
             scores,
             turnTimeoutMs,
             switcher,
             globalLock,
-            actionPublisherBuilder,
+            actionPublisher,
             mockExecutor,
             _ -> {},
             1000
@@ -336,13 +318,13 @@ class PlayerRunningStateTest {
 
         playerRunningState.initializePlayer();
         Player currentPlayer = playerRunningState.getCurrentPlayer();
-        PlayerRunningState.BiFunctionChecked<ActionPublisher, Player, Boolean> winFunction = (_, _) -> true; // Player wins
+        PlayerRunningState.FunctionChecked<Player, Boolean> winFunction = _ -> true; // Player wins
 
         // When
         playerRunningState.getPlayerForPlay(currentPlayer.getPlayerId(), winFunction);
 
         // Then
-        verify(actionPublisher, never()).publishActionToAll(any(EndAction.class));
+        verify(actionPublisher, never()).publish(any(EndAction.class));
         assertThat(switcher.getPlayers()).isEmpty();
         assertThat(playerRunningState.getPlayerRank()).isEmpty(); // Both players should be in rank
         assertThat((Queue<Player>) getField(playerRunningState, "winCandidates")).hasSize(1);
@@ -360,7 +342,7 @@ class PlayerRunningStateTest {
         // Then
         // Verify by triggering a timeout scenario
         try {
-            var listenersField = PlayerRunningState.class.getDeclaredField("timeoutListeners");
+            var listenersField = PlayerRunningState.class.getDeclaredField("disqualifyListeners");
             listenersField.setAccessible(true);
             List<Consumer<Player>> listeners = (List<Consumer<Player>>) listenersField.get(playerRunningState);
             assertEquals(1, listeners.size());
@@ -377,8 +359,8 @@ class PlayerRunningStateTest {
         Player currentPlayer = playerRunningState.getCurrentPlayer();
 
         // Simulate a turn
-        PlayerRunningState.BiFunctionChecked<ActionPublisher, Player, Boolean> playerFunction =
-            (publisher, player) -> false;
+        PlayerRunningState.FunctionChecked<Player, Boolean> playerFunction =
+            player -> false;
         playerRunningState.getPlayerForPlay(currentPlayer.getPlayerId(), playerFunction);
 
         Player nextCurrentPlayer = playerRunningState.getCurrentPlayer();
@@ -410,8 +392,8 @@ class PlayerRunningStateTest {
         Player currentPlayer = playerRunningState.getCurrentPlayer();
 
         // Make a player win
-        PlayerRunningState.BiFunctionChecked<ActionPublisher, Player, Boolean> winFunction =
-            (publisher, player) -> true;
+        PlayerRunningState.FunctionChecked<Player, Boolean> winFunction =
+            player -> true;
         playerRunningState.getPlayerForPlay(currentPlayer.getPlayerId(), winFunction);
         playerRunningState.approveWinCandidates();
 
@@ -445,19 +427,24 @@ class PlayerRunningStateTest {
     }
 
     @Test
-    void timeoutScenario_ShouldHandlePlayerTimeout() throws Exception {
+    void timeoutScenario_ShouldDisqualifyPlayerAfterRepeatedTimeouts() throws Exception {
         // Given
         playerRunningState = createPlayerRunningStateWithMockExecutor();
-        playerRunningState.initializePlayer();
-        Consumer<Player> timeoutListener = mock(Consumer.class);
-        playerRunningState.listenDisqualify(timeoutListener);
+        Consumer<Player> disqualifyListener = mock(Consumer.class);
+        playerRunningState.listenDisqualify(disqualifyListener);
 
-        playerRunningState.getPlayerForPlay(playerRunningState.getCurrentPlayer().getPlayerId(), (__, __1) -> false);
+        // every player has already timed out 3 times, so the next turn timeout disqualifies
+        var wrappers = (Map<String, PlayerRunningState.PlayerWrapper>) getField(playerRunningState, "players");
+        for (var wrapper : wrappers.values()) {
+            for (int i = 0; i < 3; i++) wrapper.increaseTimeoutCount();
+        }
+        playerRunningState.initializePlayer();
         var currentPlayer = playerRunningState.getCurrentPlayer();
 
         // Capture the timeout runnable
         ArgumentCaptor<Runnable> runnableCaptor = ArgumentCaptor.forClass(Runnable.class);
-        verify(mockExecutor, atLeastOnce()).schedule(runnableCaptor.capture(), eq(turnTimeoutMs), eq(TimeUnit.MILLISECONDS));
+        verify(mockExecutor, atLeastOnce()).schedule(
+            runnableCaptor.capture(), eq(turnTimeoutMs), eq(TimeUnit.MILLISECONDS));
 
         Runnable timeoutRunnable = runnableCaptor.getValue();
 
@@ -465,8 +452,12 @@ class PlayerRunningStateTest {
         timeoutRunnable.run();
 
         // Then
-        verify(actionPublisher).publishActionToAll(any(RemovePlayerAction.class));
-        verify(timeoutListener).accept(currentPlayer);
+        ArgumentCaptor<DisqualifiedAction> disqualifiedCaptor = ArgumentCaptor.forClass(DisqualifiedAction.class);
+        var inOrder = inOrder(actionPublisher, disqualifyListener);
+        inOrder.verify(actionPublisher).publish(disqualifiedCaptor.capture());
+        inOrder.verify(actionPublisher).publish(new RemovePlayerAction(currentPlayer));
+        inOrder.verify(disqualifyListener).accept(currentPlayer);
+        assertEquals(currentPlayer, disqualifiedCaptor.getValue().getPlayer());
         assertThat(playerRunningState.getPlayers()).doesNotContain(currentPlayer);
     }
 
@@ -480,8 +471,8 @@ class PlayerRunningStateTest {
         String firstName = firstPlayer.getUsername();
 
         // First player wins
-        PlayerRunningState.BiFunctionChecked<ActionPublisher, Player, Boolean> winFunction =
-            (publisher, player) -> true;
+        PlayerRunningState.FunctionChecked<Player, Boolean> winFunction =
+            player -> true;
         playerRunningState.getPlayerForPlay(firstPlayer.getPlayerId(), winFunction);
 
         // Second player wins
@@ -506,8 +497,8 @@ class PlayerRunningStateTest {
         playerRunningState.initializePlayer();
         Player currentPlayer = playerRunningState.getCurrentPlayer();
 
-        PlayerRunningState.BiFunctionChecked<ActionPublisher, Player, Boolean> throwingFunction =
-            (publisher, player) -> {
+        PlayerRunningState.FunctionChecked<Player, Boolean> throwingFunction =
+            player -> {
                 throw new GameException("Test exception");
             };
 

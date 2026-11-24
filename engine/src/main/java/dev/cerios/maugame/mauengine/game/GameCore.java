@@ -4,15 +4,15 @@ import dev.cerios.maugame.mauengine.card.Card;
 import dev.cerios.maugame.mauengine.card.CardManager;
 import dev.cerios.maugame.mauengine.card.CardType;
 import dev.cerios.maugame.mauengine.card.Color;
-import dev.cerios.maugame.mauengine.exception.*;
+import dev.cerios.maugame.mauengine.exception.CardException;
+import dev.cerios.maugame.mauengine.exception.MauEngineBaseException;
+import dev.cerios.maugame.mauengine.exception.NotSupportedOperation;
+import dev.cerios.maugame.mauengine.exception.PlayerMoveException;
 import dev.cerios.maugame.mauengine.game.action.*;
 import dev.cerios.maugame.mauengine.game.effect.GameEffect;
 import dev.cerios.maugame.mauengine.game.effect.GameEffect.DrawEffect;
 import dev.cerios.maugame.mauengine.game.effect.GameEffect.SkipEffect;
-import dev.cerios.maugame.mauengine.player.ActionPublisher;
-import dev.cerios.maugame.mauengine.player.Player;
-import dev.cerios.maugame.mauengine.player.PlayerContext;
-import dev.cerios.maugame.mauengine.player.PlayerRunningState;
+import dev.cerios.maugame.mauengine.player.*;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 
@@ -24,21 +24,23 @@ import static dev.cerios.maugame.mauengine.game.effect.GameEffect.NoEffect;
 
 @Slf4j
 class GameCore {
+    private final UUID id;
     private final CardManager cardManager;
     private final PlayerContext playerContext;
+    private final ActionPublisher actionPublisher;
 
     @Getter
     private volatile GameEffect gameEffect = NoEffect.INSTANCE;
-    private final UUID id;
 
     GameCore(
         CardManager cardManager,
         PlayerContext playerContext,
         UUID id
     ) {
+        this.id = id;
         this.cardManager = cardManager;
         this.playerContext = playerContext;
-        this.id = id;
+        this.actionPublisher = playerContext.getActionPublisher();
 
         this.playerContext.listenDisqualify(this::restorePlayerCards);
         this.playerContext.listenStartGame(this::start);
@@ -50,17 +52,13 @@ class GameCore {
         hand.clear();
     }
 
-    public void performPlayCard(final String playerId, Card card) throws MauEngineBaseException {
-        performPlayCard(playerId, card, null);
-    }
-
     public void performPlayCard(final String playerId, Card card, Color nextColor) throws MauEngineBaseException {
         var players = getRunningState();
         var shouldPlay = true;
         if (!cardManager.isReturnCard(card))
             shouldPlay = players.approveWinCandidates();
         if (shouldPlay)
-            players.getPlayerForPlay(playerId, (publisher, player) -> playCardInternal(publisher, player, card, nextColor));
+            players.getPlayerForPlay(playerId, (player) -> playCardInternal(player, card, nextColor));
     }
 
     public void performPlayCardNoPoke(final String playerId, Card card, Color nextColor) throws MauEngineBaseException {
@@ -69,10 +67,11 @@ class GameCore {
         if (!cardManager.isReturnCard(card))
             shouldPlay = players.approveWinCandidates();
         if (shouldPlay)
-            players.getPlayerForPlayWithoutPoke(playerId, (publisher, player) -> playCardInternal(publisher, player, card, nextColor));
+            players.getPlayerForPlayWithoutPoke(playerId, (player) -> playCardInternal(player, card, nextColor));
     }
 
-    private boolean playCardInternal(ActionPublisher publisher, Player player, Card card, Color nextColor) throws PlayerMoveException, CardException {
+    private boolean playCardInternal(Player player, Card card, Color nextColor)
+        throws PlayerMoveException, CardException {
         List<Card> playerHand = player.getHand();
         final int cardIndex = playerHand.indexOf(card);
         if (cardIndex == -1)
@@ -106,7 +105,7 @@ class GameCore {
                 actions.add(new PlayCardAction(player, card, nextColor));
             }
         }
-        actions.forEach(publisher::publishActionToAll);
+        actions.forEach(actionPublisher::publish);
         playerHand.remove(cardIndex);
         return playerHand.isEmpty();
     }
@@ -123,23 +122,18 @@ class GameCore {
             players.getPlayerForPlayWithoutPoke(playerId, this::passInternal);
     }
 
-    private boolean passInternal(ActionPublisher publisher, Player player) throws CardException {
+    private boolean passInternal(Player player) throws CardException {
         switch (gameEffect) {
             case DrawEffect(int count) -> {
                 var drawnCards = cardManager.draw(count);
                 player.getHand().addAll(drawnCards);
-                publisher.publishActionExcludingPlayer(
-                    new HiddenDrawAction(player, drawnCards.size()),
-                    player.getPlayerId()
-                );
-                publisher.publishAction(player, new DrawAction(drawnCards));
+                actionPublisher.publish(new DrawAction(player, drawnCards));
             }
-            case SkipEffect _ -> publisher.publishActionToAll(new PassAction(player));
+            case SkipEffect _ -> actionPublisher.publish(new PassAction(player));
             case NoEffect _ -> {
                 var drawnCard = cardManager.draw();
                 player.getHand().add(drawnCard);
-                publisher.publishActionExcludingPlayer(new HiddenDrawAction(player, 1), player.getPlayerId());
-                publisher.publishAction(player, new DrawAction(List.of(drawnCard)));
+                actionPublisher.publish(new DrawAction(player, List.of(drawnCard)));
             }
         }
         gameEffect = NoEffect.INSTANCE;
@@ -161,13 +155,11 @@ class GameCore {
             player.getHand().addAll(drawnCards);
         }
         var pileCard = cardManager.startPile();
-        var publisher = players.getActionPublisher();
 
-        publisher.publishActionToAll(new StartAction(gameId.toString()));
-        publisher.publishActionToAll(new StartPileAction(pileCard));
+        actionPublisher.publish(new StartAction(gameId.toString()));
+        actionPublisher.publish(new StartPileAction(pileCard));
         for (Player player : players.getPlayers()) {
-            publisher.publishActionExcludingPlayer(new HiddenDrawAction(player, player.getHand().size()), player.getPlayerId());
-            publisher.publishAction(player, new DrawAction(player.getHand()));
+            actionPublisher.publish(new DrawAction(player, List.copyOf(player.getHand())));
         }
 
         log.info("Game {} started", id);
@@ -177,25 +169,35 @@ class GameCore {
         return cardManager.peekPile();
     }
 
-    public void sendCurrentStateTo(String playerId) throws GameException {
-        if (playerContext.getPlayers() instanceof PlayerRunningState players) {
-            var player = players.getPlayer(playerId);
-            List<Action> actions = new LinkedList<>();
-
-            actions.add(new PlayersAction(players.getPlayers()));
-            actions.add(new StartAction(id.toString()));
-            actions.add(new StartPileAction(getPileCard()));
-            for (Player p : players.getPlayers()) {
-                if (p.getPlayerId().equals(playerId))
-                    actions.add(new DrawAction(p.getHand()));
-                else
-                    actions.add(new HiddenDrawAction(p, p.getHand().size()));
+    /**
+     * Builds a snapshot of the current game state. The snapshot is not published to the action stream,
+     * it is up to the caller to deliver it.
+     * <p>
+     * TODO(reconnect): not used yet, meant to be sent to a reconnecting player (see RECONNECT_TODO.md)
+     *
+     * @return actions describing the current state, or empty list if the state does not support it
+     */
+    public List<Action> getCurrentState() {
+        List<Action> actions = new LinkedList<>();
+        switch (playerContext.getPlayers()) {
+            case PlayerRunningState players -> {
+                actions.add(new PlayersAction(players.getPlayers()));
+                actions.add(new StartAction(id.toString()));
+                actions.add(new StartPileAction(getPileCard()));
+                for (Player p : players.getPlayers()) {
+                    actions.add(new DrawAction(p, List.copyOf(p.getHand())));
+                }
+                actions.add(new PlayerShiftAction(
+                    players.getCurrentPlayer(),
+                    players.getLastExpire(players.getCurrentPlayer().getPlayerId())
+                ));
+                actions.add(new SendRankAction(players.getPlayerRank()));
             }
-            actions.add(new PlayerShiftAction(players.getCurrentPlayer(), players.getLastExpire(players.getCurrentPlayer().getPlayerId())));
-            actions.add(new SendRankAction(players.getPlayerRank()));
-            final var publisher = players.getActionPublisher();
-            actions.forEach(a -> publisher.publishAction(player, a));
+            case PlayerLobbyState players -> actions.addAll(players.getCurrentState());
+            default -> {
+            }
         }
+        return actions;
     }
 
     private PlayerRunningState getRunningState() throws NotSupportedOperation {

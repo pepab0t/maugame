@@ -4,11 +4,14 @@ import dev.cerios.maugame.mauengine.card.Card;
 import dev.cerios.maugame.mauengine.card.Color;
 import dev.cerios.maugame.mauengine.exception.GameException;
 import dev.cerios.maugame.mauengine.exception.MauEngineBaseException;
+import dev.cerios.maugame.mauengine.game.Game;
 import dev.cerios.maugame.mauengine.game.GamePlayer;
 import dev.cerios.maugame.mauengine.player.NpcPlayer;
 import dev.cerios.maugame.websocket.event.DisconnectEvent;
+import dev.cerios.maugame.websocket.event.ReconnectEvent;
 import dev.cerios.maugame.websocket.event.RegisterNpcEvent;
 import dev.cerios.maugame.websocket.exception.NotFoundException;
+import dev.cerios.maugame.websocket.message.Message;
 import dev.cerios.maugame.websocket.message.ServerMessage;
 import dev.cerios.maugame.websocket.store.GameStorage;
 import dev.cerios.maugame.websocket.store.PlayerStore;
@@ -28,6 +31,7 @@ public class GameService {
     private final GameStorage gameStorage;
     private final ApplicationEventPublisher publisher;
 
+    // TODO(reconnect): unfinished feature, only a running game keeps the player for a reconnect (see RECONNECT_TODO.md)
     public GamePlayer reconnectPlayer(String username, String playerId) throws NotFoundException {
         try {
             var game = storage.getGame(playerId)
@@ -35,13 +39,6 @@ public class GameService {
             var player = game.getPlayer(playerId);
             if (!player.getUsername().equals(username)) {
                 throw new NotFoundException("Player(id='%s', username='%s') not found".formatted(playerId, username));
-            }
-            for (var p : game.getAllPlayers()) {
-                var otherId = p.getPlayerId();
-                if (otherId.equals(playerId)) {
-                    continue;
-                }
-                distributor.enqueue(otherId, ServerMessage.ofReconnect(username));
             }
             return player;
         } catch (GameException e) {
@@ -56,18 +53,31 @@ public class GameService {
             .ifPresent(pair -> {
                 var game = pair.game();
                 var player = pair.player();
-                if (game.getPlayerCount() == 0) {
+                if (pair.removed() && game.getPlayerCount() == 0) {
                     gameStorage.remove(game.getId());
                 } else {
-                    var playerId = player.getPlayerId();
-                    var disconnectMessage = ServerMessage.ofDisconnect(player.getUsername());
-                    for (var otherPlayer : game.getAllPlayers()) {
-                        if (otherPlayer instanceof NpcPlayer || otherPlayer.getPlayerId().equals(playerId))
-                            continue;
-                        distributor.enqueue(otherPlayer.getPlayerId(), disconnectMessage);
-                    }
+                    sendToOthers(game, player.getPlayerId(), ServerMessage.ofDisconnect(player.getUsername()));
                 }
             });
+    }
+
+    @EventListener
+    public void reconnected(ReconnectEvent event) {
+        var player = event.player();
+        storage.getGame(player.getPlayerId())
+            .ifPresent(game -> sendToOthers(
+                game,
+                player.getPlayerId(),
+                ServerMessage.ofReconnect(player.getUsername())
+            ));
+    }
+
+    private void sendToOthers(Game game, String playerId, Message message) {
+        for (var otherPlayer : game.getAllPlayers()) {
+            if (otherPlayer instanceof NpcPlayer || otherPlayer.getPlayerId().equals(playerId))
+                continue;
+            distributor.enqueue(otherPlayer.getPlayerId(), message);
+        }
     }
 
     public void registerNpc(String playerId) throws NotFoundException, GameException {

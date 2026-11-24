@@ -79,6 +79,7 @@ public class GameRegisterInterceptor implements HandshakeInterceptor {
                 tokenResult.isSuccessful()
             );
             case CreateData(String lobby, boolean isPrivate) -> gameStorage.registerToNew(username, lobby, isPrivate);
+            // TODO(reconnect): unfinished feature (see RECONNECT_TODO.md)
             case ReconnectData _ -> {
                 var playerId = cookies.get("playerId");
                 if (playerId == null) {

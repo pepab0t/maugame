@@ -1,16 +1,14 @@
 package dev.cerios.maugame.mauengine.player;
 
 import dev.cerios.maugame.mauengine.card.Card;
-import dev.cerios.maugame.mauengine.game.GameEventListener;
 import dev.cerios.maugame.mauengine.game.GamePlayer;
-import dev.cerios.maugame.mauengine.game.action.Action;
-import lombok.AccessLevel;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.ToString;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 @ToString(onlyExplicitlyIncluded = true)
 @EqualsAndHashCode(onlyExplicitlyIncluded = true)
@@ -23,18 +21,18 @@ public class Player implements GamePlayer {
     @ToString.Include
     @EqualsAndHashCode.Include
     private final String username;
+    @Getter
+    private final UUID gameId;
 
     @Getter
     private boolean finished = false;
     @Getter
     private final List<Card> hand = new ArrayList<>();
-    @Getter(AccessLevel.PACKAGE)
-    private final GameEventListener eventListener;
 
-    Player(String playerId, String username, GameEventListener eventListener) {
+    Player(String playerId, String username, UUID gameId) {
         this.playerId = playerId;
-        this.eventListener = eventListener;
         this.username = username;
+        this.gameId = gameId;
     }
 
     void deactivate() {
@@ -45,9 +43,5 @@ public class Player implements GamePlayer {
 
     void activate() {
         finished = false;
-    }
-
-    void trigger(Action action) {
-        eventListener.accept(this, action);
     }
 }

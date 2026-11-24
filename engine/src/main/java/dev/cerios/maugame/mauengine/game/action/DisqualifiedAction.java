@@ -1,16 +1,19 @@
 package dev.cerios.maugame.mauengine.game.action;
 
+import dev.cerios.maugame.mauengine.game.GamePlayer;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 
 @RequiredArgsConstructor
 @Getter
-public class DisqualifiedAction implements Action {
+public final class DisqualifiedAction implements Action {
 
     private final String message;
+    private final GamePlayer player;
 
-    public DisqualifiedAction() {
+    public DisqualifiedAction(GamePlayer player) {
         this.message = "";
+        this.player = player;
     }
 
     @Override

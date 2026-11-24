@@ -1,12 +1,26 @@
 package dev.cerios.maugame.mauengine.game.action;
 
-public interface Action {
+public sealed interface Action permits
+    DestroyAction,
+    DisqualifiedAction,
+    DrawAction,
+    EndAction,
+    LeaderAction,
+    PassAction,
+    PlayCardAction,
+    PlayerShiftAction,
+    PlayersAction,
+    ReadyAction,
+    RegisterAction,
+    RemovePlayerAction,
+    SendRankAction,
+    StartAction,
+    StartPileAction,
+    UnreadyAction {
     ActionType getType();
 
     enum ActionType {
         REGISTER_PLAYER,
-        ACTIVATE_PLAYER,
-        DEACTIVATE_PLAYER,
         PLAY_CARD,
         DRAW,
         HIDDEN_DRAW,
@@ -14,8 +28,6 @@ public interface Action {
         PLAYER_SHIFT,
         START_GAME,
         END_GAME,
-        WIN,
-        LOSE,
         PLAYER_RANK,
         PLAYERS,
         START_PILE,

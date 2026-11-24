@@ -1,62 +1,51 @@
 package dev.cerios.maugame.mauengine.player;
 
 import dev.cerios.maugame.mauengine.game.action.Action;
+import dev.cerios.maugame.mauengine.game.action.ActionListener;
+import dev.cerios.maugame.mauengine.game.action.DisqualifiedAction;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 
 import java.util.Collection;
-import java.util.Objects;
-import java.util.function.Predicate;
+import java.util.List;
 import java.util.function.Supplier;
 
 public interface ActionPublisher {
 
-    void publishActionToAll(Action action);
+    void publish(Action action);
 
-    void publishActionExcludingPlayer(Action action, String playerId);
+    void publish(Action action, Player recipient);
 
-    void publishAction(Player player, Action action);
-
+    void publishExcluding(Action action, Player excluded);
 }
 
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class ActionPublisherImpl implements ActionPublisher {
 
+    private final ActionListener actionListener;
     private final Supplier<Collection<Player>> players;
 
-    private void distributeAction(
-        Action action,
-        Predicate<Player> playerPredicate
-    ) {
-        var s = players.get().stream().filter(p -> !(p instanceof NpcPlayer));
-        if (playerPredicate != null)
-            s = s.filter(playerPredicate);
-        s.forEach(player -> player.trigger(action));
+    public void publish(Action action) {
+        actionListener.accept(action, recipientsOf(action));
     }
 
-    public void publishActionToAll(Action action) {
-        distributeAction(action, null);
+    public void publish(Action action, Player recipient) {
+        actionListener.accept(action, List.of(recipient.getPlayerId()));
     }
 
-    public void publishActionExcludingPlayer(Action action, String playerId) {
-        distributeAction(action, player -> !playerId.equals(player.getPlayerId()));
+    public void publishExcluding(Action action, Player excluded) {
+        var recipients = recipientsOf(action).stream()
+            .filter(id -> !id.equals(excluded.getPlayerId()))
+            .toList();
+        actionListener.accept(action, recipients);
     }
 
-    public void publishAction(Player player, Action action) {
-        player.trigger(action);
-    }
-}
-
-class ActionPublisherBuilder {
-    private Supplier<Collection<Player>> players;
-
-    public ActionPublisherBuilder withPlayers(Supplier<Collection<Player>> players) {
-        this.players = players;
-        return this;
-    }
-
-    public ActionPublisher build() {
-        Objects.requireNonNull(players);
-        return new ActionPublisherImpl(players);
+    private List<String> recipientsOf(Action action) {
+        if (action instanceof DisqualifiedAction disqualified)
+            return List.of(disqualified.getPlayer().getPlayerId());
+        return players.get().stream()
+            .filter(p -> !(p instanceof NpcPlayer))
+            .map(Player::getPlayerId)
+            .toList();
     }
 }

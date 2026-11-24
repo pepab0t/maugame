@@ -11,6 +11,8 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.web.socket.adapter.standard.StandardWebSocketSession;
 
+import java.util.UUID;
+
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -40,7 +42,7 @@ class WebsocketApplicationTests {
             }
             """;
         var session = mock(StandardWebSocketSession.class);
-        when(storage.getPlayer(any())).thenReturn(PlayerFactory.createPlayer("user1", (_, _) -> {}));
+        when(storage.getPlayer(any())).thenReturn(PlayerFactory.createPlayer("user1", UUID.randomUUID()));
         when(session.getId()).thenReturn("session1");
 
         requestProcessor.process(session.getId(), json);

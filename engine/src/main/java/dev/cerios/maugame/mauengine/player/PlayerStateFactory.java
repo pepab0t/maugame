@@ -25,7 +25,8 @@ public class PlayerStateFactory {
         Collection<Player> players,
         Map<String, Integer> scores,
         Consumer<Collection<Player>> stateSwitcher,
-        Consumer<NpcPlayer> npcListener
+        Consumer<NpcPlayer> npcListener,
+        ActionPublisher actionPublisher
     ) {
         return new PlayerRunningState(
             gameId,
@@ -35,28 +36,35 @@ public class PlayerStateFactory {
             turnTimeoutMs,
             stateSwitcher,
             globalLock,
-            new ActionPublisherBuilder(),
+            actionPublisher,
             npcListener,
             npcIntervalSeconds
         );
     }
 
-    public PlayerLobbyState createLobbyState(Consumer<Collection<Player>> stateSwitcher) {
+    public PlayerLobbyState createLobbyState(
+        Consumer<Collection<Player>> stateSwitcher,
+        ActionPublisher actionPublisher
+    ) {
         return new PlayerLobbyState(
             minPlayers,
             maxPlayers,
             gameId,
             stateSwitcher,
-            new ActionPublisherBuilder()
+            actionPublisher
         );
     }
 
-    public PlayerFinishState createFinishState(Collection<Player> players, Consumer<Collection<Player>> stateSwitcher) {
+    public PlayerFinishState createFinishState(
+        Collection<Player> players,
+        Consumer<Collection<Player>> stateSwitcher,
+        ActionPublisher actionPublisher
+    ) {
         return new PlayerFinishState(
             players,
             minPlayers,
             gameId,
-            new ActionPublisherBuilder(),
+            actionPublisher,
             stateSwitcher
         );
     }

@@ -3,7 +3,6 @@ package dev.cerios.maugame.mauengine.player;
 import dev.cerios.maugame.mauengine.exception.GameException;
 import dev.cerios.maugame.mauengine.exception.MauEngineBaseException;
 import dev.cerios.maugame.mauengine.exception.NotSupportedOperation;
-import dev.cerios.maugame.mauengine.game.GameEventListener;
 import dev.cerios.maugame.mauengine.game.action.*;
 import lombok.Getter;
 import lombok.NonNull;
@@ -29,14 +28,12 @@ public class PlayerRunningState implements PlayerStorage {
     private final List<String> playerRank = new LinkedList<>();
     private final Deque<PlayerWrapper> winCandidates = new LinkedList<>();
     private final Consumer<Collection<Player>> stateSwitcher;
+    private final ActionPublisher actionPublisher;
 
     private final Random random;
     private final ScheduledExecutorService executor;
 
     private final long turnTimeoutMs;
-
-    @Getter
-    private final ActionPublisher actionPublisher;
 
     private final ReadWriteLock globalLock;
 
@@ -45,7 +42,7 @@ public class PlayerRunningState implements PlayerStorage {
     private final List<Consumer<Player>> disqualifyListeners = new LinkedList<>();
     private final List<Consumer<Player>> turnTimeoutListeners = new LinkedList<>();
     private final Consumer<NpcPlayer> npcTurnListener;
-    private long npcIntervalMs;
+    private final long npcIntervalMs;
 
     PlayerRunningState(
         UUID gameId,
@@ -55,7 +52,7 @@ public class PlayerRunningState implements PlayerStorage {
         long turnTimeoutMs,
         Consumer<Collection<Player>> stateSwitcher,
         ReadWriteLock globalLock,
-        ActionPublisherBuilder builder,
+        ActionPublisher actionPublisher,
         Consumer<NpcPlayer> npcTurnListener,
         long npcInternalSeconds
     ) {
@@ -67,7 +64,7 @@ public class PlayerRunningState implements PlayerStorage {
             turnTimeoutMs,
             stateSwitcher,
             globalLock,
-            builder,
+            actionPublisher,
             Executors.newScheduledThreadPool(1, Thread.ofVirtual().factory()),
             npcTurnListener,
             npcInternalSeconds
@@ -82,14 +79,14 @@ public class PlayerRunningState implements PlayerStorage {
         long turnTimeoutMs,
         Consumer<Collection<Player>> stateSwitcher,
         ReadWriteLock globalLock,
-        ActionPublisherBuilder builder,
+        ActionPublisher actionPublisher,
         ScheduledExecutorService executor,
         Consumer<NpcPlayer> npcTurnListener,
         long npcIntervalMs
     ) {
+        this.actionPublisher = actionPublisher;
         this.gameId = gameId;
         this.random = random;
-        this.actionPublisher = builder.withPlayers(this::getPlayers).build();
         this.turnTimeoutMs = turnTimeoutMs;
         this.stateSwitcher = stateSwitcher;
         this.globalLock = globalLock;
@@ -98,7 +95,10 @@ public class PlayerRunningState implements PlayerStorage {
 
         this.players.putAll(
             playerCollection.stream()
-                .collect(LinkedHashMap::new, (map, p) -> map.put(p.getPlayerId(), new PlayerWrapper(p)), LinkedHashMap::putAll)
+                .collect(
+                    LinkedHashMap::new, (map, p) -> map.put(p.getPlayerId(), new PlayerWrapper(p)),
+                    LinkedHashMap::putAll
+                )
         );
         this.activeCounter = new AtomicInteger(this.players.size());
         this.executor = executor;
@@ -116,7 +116,7 @@ public class PlayerRunningState implements PlayerStorage {
     }
 
     @Override
-    public Player registerPlayer(String username, GameEventListener eventListener) {
+    public Player registerPlayer(String username) {
         throw new NotSupportedOperation("Registering player with username is not supported at this state.");
     }
 
@@ -126,21 +126,25 @@ public class PlayerRunningState implements PlayerStorage {
     }
 
     @FunctionalInterface
-    public interface BiFunctionChecked<T, U, R> {
-        R apply(T t, U u) throws MauEngineBaseException;
+    public interface FunctionChecked<T, R> {
+        R apply(T t) throws MauEngineBaseException;
     }
 
-    public void getPlayerForPlayWithoutPoke(String playerId, BiFunctionChecked<ActionPublisher, Player, Boolean> playerFunction) throws MauEngineBaseException {
+    public void getPlayerForPlayWithoutPoke(
+        String playerId,
+        FunctionChecked<Player, Boolean> playerFunction
+    ) throws MauEngineBaseException {
         getPlayerForPlay(playerId, playerFunction, null);
     }
 
-    public void getPlayerForPlay(String playerId, BiFunctionChecked<ActionPublisher, Player, Boolean> playerFunction) throws MauEngineBaseException {
+    public void getPlayerForPlay(String playerId, FunctionChecked<Player, Boolean> playerFunction)
+        throws MauEngineBaseException {
         getPlayerForPlay(playerId, playerFunction, this::poke);
     }
 
     private void getPlayerForPlay(
         String playerId,
-        BiFunctionChecked<ActionPublisher, Player, Boolean> playerFunction,
+        FunctionChecked<Player, Boolean> playerFunction,
         Consumer<String> playerIdConsumer
     ) throws MauEngineBaseException {
         if (playerIdConsumer != null) poke(playerId);
@@ -150,7 +154,7 @@ public class PlayerRunningState implements PlayerStorage {
             throw new GameException("It's not a %s's turn.".formatted(player.getUsername()));
         }
 
-        var shouldWin = playerFunction.apply(actionPublisher, player);
+        var shouldWin = playerFunction.apply(player);
 
         if (shouldWin)
             winCandidates.add(playerWrapper);
@@ -201,7 +205,7 @@ public class PlayerRunningState implements PlayerStorage {
                 p.deactivate();
             });
         activeCounter.set(0);
-        actionPublisher.publishActionToAll(new EndAction(getPlayerRank(), provideScoresCopy()));
+        actionPublisher.publish(new EndAction(getPlayerRank(), provideScoresCopy()));
         stateSwitcher.accept(getPlayers());
     }
 
@@ -222,13 +226,13 @@ public class PlayerRunningState implements PlayerStorage {
 
         var gameContinues = activeCounter.get() > 1;
         if (gameContinues)
-            actionPublisher.publishActionToAll(new SendRankAction(getPlayerRank()));
+            actionPublisher.publish(new SendRankAction(getPlayerRank()));
         else {
             if (activeCounter.get() == 1) {
                 loseLastActivePlayer();
             }
             var rank = getPlayerRank();
-            actionPublisher.publishActionToAll(new EndAction(rank, provideScoresCopy()));
+            actionPublisher.publish(new EndAction(rank, provideScoresCopy()));
             stateSwitcher.accept(getPlayers());
             log.info("Game ({}) has ended with rank: {}", gameId, rank);
         }
@@ -279,7 +283,7 @@ public class PlayerRunningState implements PlayerStorage {
             playerWrapper.cancelFuture();
             playerWrapper.setFuture(new FutureWithTimeout(timeoutFuture, expireTime));
         }
-        actionPublisher.publishActionToAll(new PlayerShiftAction(currentPlayer, expireTime));
+        actionPublisher.publish(new PlayerShiftAction(currentPlayer, expireTime));
 
         log.debug("{}: {}'s turn", gameId, currentPlayer.getUsername());
 
@@ -303,8 +307,8 @@ public class PlayerRunningState implements PlayerStorage {
             l.lock();
             var activeCount = activeCounter.decrementAndGet();
             players.remove(player.getPlayerId());
-            actionPublisher.publishAction(player, new DisqualifiedAction());
-            actionPublisher.publishActionToAll(new RemovePlayerAction(player));
+            actionPublisher.publish(new DisqualifiedAction(player));
+            actionPublisher.publish(new RemovePlayerAction(player));
             if (activeCount == 1) {
                 win(findNextPlayer());
             } else {
@@ -377,7 +381,8 @@ public class PlayerRunningState implements PlayerStorage {
         private int timeouts = 0;
         private volatile FutureWithTimeout future = defaultFuture;
 
-        private static final FutureWithTimeout defaultFuture = new FutureWithTimeout(CompletableFuture.completedFuture(null), -1);
+        private static final FutureWithTimeout defaultFuture = new FutureWithTimeout(
+            CompletableFuture.completedFuture(null), -1);
 
         public synchronized void increaseTimeoutCount() {
             timeouts++;

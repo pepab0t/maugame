@@ -2,7 +2,6 @@ package dev.cerios.maugame.mauengine.player;
 
 import dev.cerios.maugame.mauengine.exception.GameException;
 import dev.cerios.maugame.mauengine.exception.NotSupportedOperation;
-import dev.cerios.maugame.mauengine.game.GameEventListener;
 import dev.cerios.maugame.mauengine.game.action.DestroyAction;
 import dev.cerios.maugame.mauengine.game.action.ReadyAction;
 import dev.cerios.maugame.mauengine.game.action.RemovePlayerAction;
@@ -25,16 +24,16 @@ class PlayerFinishState extends PlayerReadyStorage {
 
     private final List<Consumer<UUID>> startListeners = new LinkedList<>();
 
-    @Getter
     private final ActionPublisher actionPublisher;
     private final Consumer<Collection<Player>> stateSwitcher;
 
 
-    PlayerFinishState(Collection<Player> players, int minPlayers, UUID gameId, ActionPublisherBuilder builder, Consumer<Collection<Player>> stateSwitcher) {
+    PlayerFinishState(Collection<Player> players, int minPlayers, UUID gameId, ActionPublisher actionPublisher,
+                      Consumer<Collection<Player>> stateSwitcher) {
         for (Player player : players) {
             this.players.put(player.getPlayerId(), player);
         }
-        this.actionPublisher = builder.withPlayers(this.players::valueList).build();
+        this.actionPublisher = actionPublisher;
         this.minPlayers = minPlayers;
         this.gameId = gameId;
         this.stateSwitcher = stateSwitcher;
@@ -44,7 +43,7 @@ class PlayerFinishState extends PlayerReadyStorage {
         for (var player : players) {
             if (player instanceof NpcPlayer) {
                 this.readyStates.put(player.getPlayerId(), new NpcReady(player));
-                this.actionPublisher.publishActionToAll(new ReadyAction(player.getUsername()));
+                this.actionPublisher.publish(new ReadyAction(player.getUsername()));
             } else {
                 this.readyStates.put(player.getPlayerId(), new Ready(player));
             }
@@ -52,7 +51,7 @@ class PlayerFinishState extends PlayerReadyStorage {
     }
 
     @Override
-    public Player registerPlayer(String username, GameEventListener eventListener) {
+    public Player registerPlayer(String username) {
         throw new NotSupportedOperation("Cannot register during finish state.");
     }
 
@@ -62,20 +61,20 @@ class PlayerFinishState extends PlayerReadyStorage {
         if (player == null) return;
 
         readyStates.remove(playerId);
-        actionPublisher.publishActionToAll(new RemovePlayerAction(player));
+        actionPublisher.publish(new RemovePlayerAction(player));
 
         if (players.size() < minPlayers) {
             destroy();
         } else {
             for (var ready : readyStates.values()) {
                 if (ready.set(false))
-                    actionPublisher.publishActionToAll(new UnreadyAction(ready.getPlayer().getUsername()));
+                    actionPublisher.publish(new UnreadyAction(ready.getPlayer().getUsername()));
             }
         }
     }
 
     private void destroy() {
-        actionPublisher.publishActionToAll(new DestroyAction(gameId));
+        actionPublisher.publish(new DestroyAction(gameId));
         players.clear();
         readyStates.clear();
     }
@@ -100,7 +99,7 @@ class PlayerFinishState extends PlayerReadyStorage {
             log.trace("game {}: players {} ready status true not changed", gameId, playerId);
             return;
         }
-        actionPublisher.publishActionToAll(new ReadyAction(ready.getPlayer().getUsername()));
+        actionPublisher.publish(new ReadyAction(ready.getPlayer().getUsername()));
 
         if (!hasEnoughPlayers() || readyStates.values().stream().anyMatch(r -> !r.get())) return;
 
@@ -115,11 +114,7 @@ class PlayerFinishState extends PlayerReadyStorage {
             log.trace("game {}: players {} ready status false not changed", gameId, playerId);
             return;
         }
-        actionPublisher.publishActionToAll(new UnreadyAction(ready.getPlayer().getUsername()));
-    }
-
-    public void listenStart(Consumer<UUID> startListener) {
-        startListeners.add(startListener);
+        actionPublisher.publish(new UnreadyAction(ready.getPlayer().getUsername()));
     }
 
     public void listenStart(Collection<Consumer<UUID>> startListeners) {

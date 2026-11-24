@@ -2,6 +2,7 @@ package dev.cerios.maugame.mauengine.game;
 
 import dev.cerios.maugame.mauengine.card.CardComparer;
 import dev.cerios.maugame.mauengine.card.CardManager;
+import dev.cerios.maugame.mauengine.game.action.ActionListener;
 import dev.cerios.maugame.mauengine.player.PlayerContext;
 import dev.cerios.maugame.mauengine.player.PlayerStateFactory;
 import lombok.RequiredArgsConstructor;
@@ -16,11 +17,30 @@ import static dev.cerios.maugame.mauengine.locking.LockUtils.wrapLock;
 public class GameFactory {
     private final Random random;
 
-    public Game createGame(Random random, int minPlayers, int maxPlayers, long turnTimeoutMs, long npcIntervalMs) {
+    public Game createGame(GameSettings settings, ActionListener actionListener) {
+        return createGame(
+            settings.getMinPlayers(),
+            settings.getMaxPlayers(),
+            settings.getTurnTimeoutMs(),
+            settings.getNpcIntervalMs(),
+            actionListener
+        );
+    }
+
+    private Game createGame(int minPlayers, int maxPlayers, long turnTimeoutMs, long npcIntervalMs,
+                            ActionListener actionListener) {
         var gameId = UUID.randomUUID();
         var globalLock = new ReentrantReadWriteLock(true);
-        var playerStateFactory = new PlayerStateFactory(gameId, minPlayers, maxPlayers, random, globalLock, turnTimeoutMs, npcIntervalMs);
-        var playerContext = new PlayerContext(playerStateFactory);
+        var playerStateFactory = new PlayerStateFactory(
+            gameId,
+            minPlayers,
+            maxPlayers,
+            random,
+            globalLock,
+            turnTimeoutMs,
+            npcIntervalMs
+        );
+        var playerContext = new PlayerContext(playerStateFactory, actionListener);
         var cardManager = CardManager.create(random, new CardComparer());
         var core = new GameCore(cardManager, playerContext, gameId);
         var game = new Game(gameId, core, playerContext, globalLock);
@@ -29,18 +49,5 @@ public class GameFactory {
         playerContext.listenNpcTurn(autoPlayer::computeAutoPlay);
         playerContext.listenTurnTimeout(wrapLock(globalLock.writeLock(), autoPlayer::computeAutoPlay));
         return game;
-    }
-
-    public Game createGame(int minPlayers, int maxPlayers, long turnTimeoutMs, long npcIntervalMs) {
-        return createGame(random, minPlayers, maxPlayers, turnTimeoutMs, npcIntervalMs);
-    }
-
-    public Game createGame(GameSettings settings) {
-        return createGame(
-            settings.getMinPlayers(),
-            settings.getMaxPlayers(),
-            settings.getTurnTimeoutMs(),
-            settings.getNpcIntervalMs()
-        );
     }
 }

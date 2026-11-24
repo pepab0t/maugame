@@ -5,6 +5,7 @@ import dev.cerios.maugame.mauengine.card.Color;
 import dev.cerios.maugame.mauengine.exception.GameException;
 import dev.cerios.maugame.mauengine.exception.MauEngineBaseException;
 import dev.cerios.maugame.mauengine.exception.NotSupportedOperation;
+import dev.cerios.maugame.mauengine.game.action.Action;
 import dev.cerios.maugame.mauengine.player.PlayerContext;
 import dev.cerios.maugame.mauengine.player.PlayerLobbyState;
 import dev.cerios.maugame.mauengine.player.PlayerReadyStorage;
@@ -38,16 +39,6 @@ public class Game {
         this.startListeners.add(startListener);
     }
 
-    public void playCardMove(final String playerId, Card cardToPlay) throws MauEngineBaseException {
-        var l = lock.writeLock();
-        try {
-            l.lock();
-            core.performPlayCard(playerId, cardToPlay);
-        } finally {
-            l.unlock();
-        }
-    }
-
     public void playCardMove(final String playerId, Card cardToPlay, Color nextColor) throws MauEngineBaseException {
         var l = lock.writeLock();
         try {
@@ -68,12 +59,12 @@ public class Game {
         }
     }
 
-    public GamePlayer registerPlayer(String username, final GameEventListener eventListener)
+    public GamePlayer registerPlayer(String username)
         throws GameException {
-        return registerPlayer(username, eventListener, false);
+        return registerPlayer(username, false);
     }
 
-    public GamePlayer registerPlayer(String username, final GameEventListener eventListener, boolean priorityPlayer)
+    public GamePlayer registerPlayer(String username, boolean priorityPlayer)
         throws GameException {
 
 
@@ -84,7 +75,7 @@ public class Game {
             if (priorityPlayer) {
                 lobby.removePlayerByUsername(username);
             }
-            return lobby.registerPlayer(username, eventListener);
+            return lobby.registerPlayer(username);
         } finally {
             l.unlock();
         }
@@ -207,11 +198,16 @@ public class Game {
         }
     }
 
-    public void sendCurrentStateTo(String playerId) throws GameException {
+    /**
+     * TODO(reconnect): not used yet, meant to be sent to a reconnecting player (see RECONNECT_TODO.md)
+     *
+     * @return snapshot of the current state, see {@link GameCore#getCurrentState()}
+     */
+    public List<Action> getCurrentState() {
         var l = lock.readLock();
         try {
             l.lock();
-            core.sendCurrentStateTo(playerId);
+            return core.getCurrentState();
         } finally {
             l.unlock();
         }

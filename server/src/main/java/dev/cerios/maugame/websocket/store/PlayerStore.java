@@ -40,11 +40,6 @@ public class PlayerStore {
         }
     }
 
-    public Optional<WebSocketSession> getSessionInstant(String playerId) {
-        return Optional.ofNullable(playerToSession.get(playerId))
-            .map(cf -> cf.getNow(null));
-    }
-
     public GamePlayer getPlayer(String sessionId) {
         var playerFuture = sessionToPlayer.computeIfAbsent(sessionId, __ -> new CompletableFuture<>());
         try {
@@ -84,6 +79,8 @@ public class PlayerStore {
         log.info("{} associated with session {}", player, session.getId());
     }
 
+    // TODO(reconnect): the old session stays in sessionToPlayer; when it closes later it drops the new session
+    //  (see RECONNECT_TODO.md)
     public void registerReplaceSession(GamePlayer player, WebSocketSession session) {
         playerToSession.put(player.getPlayerId(), CompletableFuture.completedFuture(session));
         sessionToPlayer.put(session.getId(), CompletableFuture.completedFuture(player));
@@ -98,10 +95,18 @@ public class PlayerStore {
         return Optional.ofNullable(playerToGame.get(playerId));
     }
 
+    /**
+     * drop the session and remove its player from the game, if the game state allows it
+     *
+     * @param sessionId id of the closed session
+     * @return <i>empty</i> if the session had no player or the player has no game, otherwise the player with
+     * their game and whether they were removed from it (a running game keeps the player)
+     */
     public Optional<RemovedPair> removePlayerBySession(String sessionId) {
         return dropSession(sessionId)
             .flatMap(p -> removePlayerFromGame(p.getPlayerId())
-                .map(g -> new RemovedPair(p, g))
+                .map(g -> new RemovedPair(p, g, true))
+                .or(() -> getGame(p.getPlayerId()).map(g -> new RemovedPair(p, g, false)))
             );
     }
 
@@ -173,6 +178,6 @@ public class PlayerStore {
         void run() throws Exception;
     }
 
-    public record RemovedPair(GamePlayer player, Game game) {
+    public record RemovedPair(GamePlayer player, Game game, boolean removed) {
     }
 }

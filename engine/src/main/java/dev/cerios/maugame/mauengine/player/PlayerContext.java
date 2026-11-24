@@ -1,6 +1,7 @@
 package dev.cerios.maugame.mauengine.player;
 
 import dev.cerios.maugame.mauengine.exception.GameException;
+import dev.cerios.maugame.mauengine.game.action.ActionListener;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 
@@ -10,6 +11,8 @@ import java.util.function.Consumer;
 @Slf4j
 public class PlayerContext {
     private final PlayerStateFactory factory;
+    @Getter
+    private final ActionPublisher actionPublisher;
 
     @Getter
     private PlayerStorage players;
@@ -20,8 +23,9 @@ public class PlayerContext {
     private final Map<String, Integer> scores = new HashMap<>();
     private final List<Consumer<UUID>> startListeners = new LinkedList<>();
 
-    public PlayerContext(PlayerStateFactory factory) {
+    public PlayerContext(PlayerStateFactory factory, ActionListener actionListener) {
         this.factory = factory;
+        this.actionPublisher = new ActionPublisherImpl(actionListener, () -> players.getPlayers());
     }
 
     public void listenDisqualify(Consumer<Player> listener) {
@@ -53,7 +57,7 @@ public class PlayerContext {
     }
 
     public void setLobbyState() {
-        var state = factory.createLobbyState(this::setRunningState);
+        var state = factory.createLobbyState(this::setRunningState, actionPublisher);
         state.listenStart(startListeners);
         if (startListeners.isEmpty()) throw new RuntimeException("Wrong setup, no start listener.");
         players = state;
@@ -65,7 +69,13 @@ public class PlayerContext {
             playerCollection.forEach(Player::activate);
             var shuffledPlayers = new ArrayList<>(playerCollection);
             Collections.shuffle(shuffledPlayers);
-            var state = factory.createRunningState(shuffledPlayers, scores, this::setFinishState, npcListener);
+            var state = factory.createRunningState(
+                shuffledPlayers,
+                scores,
+                this::setFinishState,
+                npcListener,
+                actionPublisher
+            );
             if (disqualifyListener != null)
                 state.listenDisqualify(disqualifyListener);
             if (turnTimeoutListener != null)
@@ -80,7 +90,7 @@ public class PlayerContext {
 
     public void setFinishState(Collection<Player> playerCollection) {
         if (players instanceof PlayerRunningState) {
-            var finish = factory.createFinishState(playerCollection, this::setRunningState);
+            var finish = factory.createFinishState(playerCollection, this::setRunningState, actionPublisher);
             finish.listenStart(startListeners);
             if (startListeners.isEmpty()) throw new RuntimeException("Wrong setup, no start listener.");
             players = finish;

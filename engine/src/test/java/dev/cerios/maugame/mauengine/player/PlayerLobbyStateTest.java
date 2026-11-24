@@ -1,25 +1,24 @@
 package dev.cerios.maugame.mauengine.player;
 
 import dev.cerios.maugame.mauengine.exception.GameException;
-import dev.cerios.maugame.mauengine.game.GameEventListener;
-import dev.cerios.maugame.mauengine.game.action.PlayersAction;
-import dev.cerios.maugame.mauengine.game.action.ReadyAction;
-import dev.cerios.maugame.mauengine.game.action.RegisterAction;
-import dev.cerios.maugame.mauengine.game.action.UnreadyAction;
+import dev.cerios.maugame.mauengine.game.GamePlayer;
+import dev.cerios.maugame.mauengine.game.action.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -29,15 +28,6 @@ class PlayerLobbyStateTest {
     private Consumer<Collection<Player>> stateSwitcher;
 
     @Mock
-    private GameEventListener eventListener1;
-
-    @Mock
-    private GameEventListener eventListener2;
-
-    @Mock
-    private ActionPublisherBuilder builder;
-
-    @Mock
     private ActionPublisher actionPublisher;
 
     private PlayerLobbyState playerLobbyState;
@@ -45,17 +35,14 @@ class PlayerLobbyStateTest {
 
     @BeforeEach
     void setUp() {
-        doReturn(builder).when(builder).withPlayers(any());
-        doReturn(actionPublisher).when(builder).build();
-
         gameId = UUID.randomUUID();
-        playerLobbyState = new PlayerLobbyState(gameId, stateSwitcher, builder);
+        playerLobbyState = new PlayerLobbyState(gameId, stateSwitcher, actionPublisher);
     }
 
     @Test
     void constructor_ShouldInitializeCorrectly() {
         // Given & When
-        PlayerLobbyState state = new PlayerLobbyState(gameId, stateSwitcher, builder);
+        PlayerLobbyState state = new PlayerLobbyState(gameId, stateSwitcher, actionPublisher);
 
         // Then
         assertNotNull(state);
@@ -72,19 +59,20 @@ class PlayerLobbyStateTest {
             mockedGenerator.when(PlayerIdGenerator::generate).thenReturn(playerId);
 
             // When
-            Player result = playerLobbyState.registerPlayer(username, eventListener1);
+            Player result = playerLobbyState.registerPlayer(username);
 
             // Then
             assertNotNull(result);
             assertEquals(playerId, result.getPlayerId());
             assertEquals(username, result.getUsername());
-            assertEquals(eventListener1, result.getEventListener());
+            assertEquals(gameId, result.getGameId());
             assertEquals(1, playerLobbyState.getPlayers().size());
 
             // Verify published actions
-            verify(actionPublisher).publishActionExcludingPlayer(any(RegisterAction.class), anyString());
-            verify(actionPublisher).publishAction(eq(result), any(RegisterAction.class));
-            verify(actionPublisher).publishAction(eq(result), any(PlayersAction.class));
+            verify(actionPublisher).publish(new RegisterAction(gameId, result));
+            verify(actionPublisher).publish(new PlayersAction(List.of(result)), result);
+            verify(actionPublisher).publish(new LeaderAction(username));
+            verifyNoMoreInteractions(actionPublisher);
         }
     }
 
@@ -100,12 +88,12 @@ class PlayerLobbyStateTest {
                 .thenReturn(playerId1)
                 .thenReturn(playerId2);
 
-            playerLobbyState.registerPlayer(username, eventListener1);
+            playerLobbyState.registerPlayer(username);
 
             // When & Then
             GameException exception = assertThrows(
                 GameException.class,
-                () -> playerLobbyState.registerPlayer(username, eventListener2)
+                () -> playerLobbyState.registerPlayer(username)
             );
 
             assertEquals("Username `" + username + "` is given", exception.getMessage());
@@ -124,15 +112,15 @@ class PlayerLobbyStateTest {
                 .thenReturn(playerId1)
                 .thenReturn(playerId2);
 
-            Player player1 = playerLobbyState.registerPlayer("user1", eventListener1);
+            Player player1 = playerLobbyState.registerPlayer("user1");
             playerLobbyState.setReady(playerId1);
             reset(actionPublisher); // Clear previous interactions
 
             // When
-            playerLobbyState.registerPlayer("user2", eventListener2);
+            Player player2 = playerLobbyState.registerPlayer("user2");
 
             // Then
-            verify(actionPublisher).publishActionExcludingPlayer(any(UnreadyAction.class), anyString());
+            verify(actionPublisher).publishExcluding(new UnreadyAction(player1.getUsername()), player2);
         }
     }
 
@@ -144,7 +132,7 @@ class PlayerLobbyStateTest {
         try (MockedStatic<PlayerIdGenerator> mockedGenerator = mockStatic(PlayerIdGenerator.class)) {
             mockedGenerator.when(PlayerIdGenerator::generate).thenReturn(playerId);
 
-            playerLobbyState.registerPlayer("testUser", eventListener1);
+            playerLobbyState.registerPlayer("testUser");
             assertEquals(1, playerLobbyState.getPlayers().size());
 
             // When
@@ -173,8 +161,8 @@ class PlayerLobbyStateTest {
                 .thenReturn(playerId1)
                 .thenReturn(playerId2);
 
-            playerLobbyState.registerPlayer("user1", eventListener1);
-            playerLobbyState.registerPlayer("user2", eventListener2);
+            playerLobbyState.registerPlayer("user1");
+            playerLobbyState.registerPlayer("user2");
             playerLobbyState.setReady(playerId1);
             playerLobbyState.setReady(playerId2);
             reset(actionPublisher);
@@ -183,7 +171,7 @@ class PlayerLobbyStateTest {
             playerLobbyState.removePlayer(playerId1);
 
             // Then
-            verify(actionPublisher).publishActionToAll(any(UnreadyAction.class));
+            verify(actionPublisher).publish(any(UnreadyAction.class));
         }
     }
 
@@ -195,7 +183,7 @@ class PlayerLobbyStateTest {
         try (MockedStatic<PlayerIdGenerator> mockedGenerator = mockStatic(PlayerIdGenerator.class)) {
             mockedGenerator.when(PlayerIdGenerator::generate).thenReturn(playerId);
 
-            Player registered = playerLobbyState.registerPlayer("testUser", eventListener1);
+            Player registered = playerLobbyState.registerPlayer("testUser");
 
             // When
             Player result = playerLobbyState.getPlayer(playerId);
@@ -228,8 +216,8 @@ class PlayerLobbyStateTest {
                 .thenReturn(playerId1)
                 .thenReturn(playerId2);
 
-            Player player1 = playerLobbyState.registerPlayer("user1", eventListener1);
-            Player player2 = playerLobbyState.registerPlayer("user2", eventListener2);
+            Player player1 = playerLobbyState.registerPlayer("user1");
+            Player player2 = playerLobbyState.registerPlayer("user2");
 
             // When
             var players = playerLobbyState.getPlayers();
@@ -249,14 +237,14 @@ class PlayerLobbyStateTest {
         try (MockedStatic<PlayerIdGenerator> mockedGenerator = mockStatic(PlayerIdGenerator.class)) {
             mockedGenerator.when(PlayerIdGenerator::generate).thenReturn(playerId);
 
-            Player player = playerLobbyState.registerPlayer("testUser", eventListener1);
+            Player player = playerLobbyState.registerPlayer("testUser");
             reset(actionPublisher);
 
             // When
             playerLobbyState.setReady(playerId);
 
             // Then
-            verify(actionPublisher).publishActionToAll(any(ReadyAction.class));
+            verify(actionPublisher).publish(any(ReadyAction.class));
             verify(stateSwitcher, never()).accept(any()); // Should not switch with only 1 player
         }
     }
@@ -283,8 +271,8 @@ class PlayerLobbyStateTest {
                 .thenReturn(playerId1)
                 .thenReturn(playerId2);
 
-            playerLobbyState.registerPlayer("user1", eventListener1);
-            playerLobbyState.registerPlayer("user2", eventListener2);
+            playerLobbyState.registerPlayer("user1");
+            playerLobbyState.registerPlayer("user2");
 
             // When
             playerLobbyState.setReady(playerId1);
@@ -305,7 +293,7 @@ class PlayerLobbyStateTest {
         try (MockedStatic<PlayerIdGenerator> mockedGenerator = mockStatic(PlayerIdGenerator.class)) {
             mockedGenerator.when(PlayerIdGenerator::generate).thenReturn(playerId);
 
-            playerLobbyState.registerPlayer("testUser", eventListener1);
+            playerLobbyState.registerPlayer("testUser");
 
             // When
             playerLobbyState.setReady(playerId);
@@ -328,9 +316,9 @@ class PlayerLobbyStateTest {
                 .thenReturn(playerId2)
                 .thenReturn(playerId3);
 
-            playerLobbyState.registerPlayer("user1", eventListener1);
-            playerLobbyState.registerPlayer("user2", eventListener2);
-            playerLobbyState.registerPlayer("user3", eventListener1);
+            playerLobbyState.registerPlayer("user1");
+            playerLobbyState.registerPlayer("user2");
+            playerLobbyState.registerPlayer("user3");
 
             // When
             playerLobbyState.setReady(playerId1);
@@ -350,13 +338,96 @@ class PlayerLobbyStateTest {
         try (MockedStatic<PlayerIdGenerator> mockedGenerator = mockStatic(PlayerIdGenerator.class)) {
             mockedGenerator.when(PlayerIdGenerator::generate).thenReturn(playerId);
 
-            playerLobbyState.registerPlayer("testUser", eventListener1);
+            playerLobbyState.registerPlayer("testUser");
 
             // Test Ready inner class functionality through public methods
             playerLobbyState.setReady(playerId);
 
             // Verify the ready action was published (indirect test of Ready class)
-            verify(actionPublisher, atLeastOnce()).publishActionToAll(any(ReadyAction.class));
+            verify(actionPublisher, atLeastOnce()).publish(any(ReadyAction.class));
         }
+    }
+
+    @Test
+    void registerPlayer_ShouldUnreadyPlayersButKeepNpcsReady() throws GameException {
+        // Given
+        Player player1 = playerLobbyState.registerPlayer("user1");
+        GamePlayer npc = playerLobbyState.registerNpcPlayer();
+        playerLobbyState.setReady(player1.getPlayerId());
+        reset(actionPublisher);
+
+        // When
+        Player player2 = playerLobbyState.registerPlayer("user2");
+
+        // Then
+        InOrder inOrder = inOrder(actionPublisher);
+        inOrder.verify(actionPublisher).publish(new RegisterAction(gameId, player2));
+        inOrder.verify(actionPublisher).publishExcluding(new UnreadyAction("user1"), player2);
+        inOrder.verify(actionPublisher).publish(new ReadyAction(npc.getUsername()), player2);
+        verify(actionPublisher, never()).publish(new UnreadyAction(npc.getUsername()));
+        verify(actionPublisher, never()).publishExcluding(eq(new UnreadyAction(npc.getUsername())), any());
+        verify(actionPublisher, never()).publish(any(LeaderAction.class));
+    }
+
+    @Test
+    void removePlayerByUsername_ShouldDisqualifyAndRemovePlayer() throws GameException {
+        // Given
+        playerLobbyState.registerPlayer("user1");
+        Player player2 = playerLobbyState.registerPlayer("user2");
+        reset(actionPublisher);
+
+        // When
+        playerLobbyState.removePlayerByUsername("user2");
+
+        // Then
+        ArgumentCaptor<DisqualifiedAction> captor = ArgumentCaptor.forClass(DisqualifiedAction.class);
+        InOrder inOrder = inOrder(actionPublisher);
+        inOrder.verify(actionPublisher).publish(captor.capture());
+        inOrder.verify(actionPublisher).publish(new RemovePlayerAction(player2, 0));
+        assertEquals(player2, captor.getValue().getPlayer());
+        assertEquals("Your username is taken by registered player.", captor.getValue().getMessage());
+        assertFalse(playerLobbyState.getPlayers().contains(player2));
+    }
+
+    @Test
+    void kickPlayer_ShouldDisqualifyAndRemovePlayer() throws GameException {
+        // Given
+        Player leader = playerLobbyState.registerPlayer("user1");
+        Player player2 = playerLobbyState.registerPlayer("user2");
+        reset(actionPublisher);
+
+        // When
+        playerLobbyState.kickPlayer(leader.getPlayerId(), "user2");
+
+        // Then
+        ArgumentCaptor<DisqualifiedAction> captor = ArgumentCaptor.forClass(DisqualifiedAction.class);
+        InOrder inOrder = inOrder(actionPublisher);
+        inOrder.verify(actionPublisher).publish(captor.capture());
+        inOrder.verify(actionPublisher).publish(new RemovePlayerAction(player2, 0));
+        assertEquals(player2, captor.getValue().getPlayer());
+        assertFalse(playerLobbyState.getPlayers().contains(player2));
+    }
+
+    @Test
+    void getCurrentState_ShouldDescribeLobby() throws GameException {
+        // Given
+        Player player1 = playerLobbyState.registerPlayer("user1");
+        GamePlayer npc = playerLobbyState.registerNpcPlayer();
+        reset(actionPublisher);
+
+        // When
+        var state = playerLobbyState.getCurrentState();
+
+        // Then
+        assertEquals(gameId, npc.getGameId());
+        assertEquals(
+            List.of(
+                new PlayersAction(List.of(player1, (Player) npc)),
+                new LeaderAction("user1"),
+                new ReadyAction(npc.getUsername())
+            ),
+            state
+        );
+        verifyNoInteractions(actionPublisher);
     }
 }
