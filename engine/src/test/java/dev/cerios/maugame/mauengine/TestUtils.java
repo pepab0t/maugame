@@ -1,5 +1,7 @@
 package dev.cerios.maugame.mauengine;
 
+import dev.cerios.maugame.mauengine.game.GamePlayer;
+import dev.cerios.maugame.mauengine.game.LeaderListener;
 import dev.cerios.maugame.mauengine.game.action.Action;
 import dev.cerios.maugame.mauengine.game.action.ActionListener;
 import lombok.Getter;
@@ -34,6 +36,10 @@ public class TestUtils {
             actions.add(action);
             recipients.put(action, recipientIds);
         };
+        private final List<LeaderEvent> leaderEvents = Collections.synchronizedList(new LinkedList<>());
+        @Getter
+        private final LeaderListener leaderListener =
+            (leader, recipientIds) -> leaderEvents.add(new LeaderEvent(leader, recipientIds));
 
         private ActionCollector() {}
 
@@ -49,9 +55,17 @@ public class TestUtils {
             return recipients.get(action);
         }
 
+        public List<LeaderEvent> getLeaderEvents() {
+            return List.copyOf(leaderEvents);
+        }
+
         public void clear() {
             actions.clear();
             recipients.clear();
+            leaderEvents.clear();
         }
+    }
+
+    public record LeaderEvent(GamePlayer leader, List<String> recipientIds) {
     }
 }

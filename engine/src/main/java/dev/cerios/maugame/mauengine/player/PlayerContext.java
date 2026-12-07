@@ -1,6 +1,7 @@
 package dev.cerios.maugame.mauengine.player;
 
 import dev.cerios.maugame.mauengine.exception.GameException;
+import dev.cerios.maugame.mauengine.game.LeaderListener;
 import dev.cerios.maugame.mauengine.game.action.ActionListener;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
@@ -23,9 +24,9 @@ public class PlayerContext {
     private final Map<String, Integer> scores = new HashMap<>();
     private final List<Consumer<UUID>> startListeners = new LinkedList<>();
 
-    public PlayerContext(PlayerStateFactory factory, ActionListener actionListener) {
+    public PlayerContext(PlayerStateFactory factory, ActionListener actionListener, LeaderListener leaderListener) {
         this.factory = factory;
-        this.actionPublisher = new ActionPublisherImpl(actionListener, () -> players.getPlayers());
+        this.actionPublisher = new ActionPublisherImpl(actionListener, leaderListener, () -> players.getPlayers());
     }
 
     public void listenDisqualify(Consumer<Player> listener) {

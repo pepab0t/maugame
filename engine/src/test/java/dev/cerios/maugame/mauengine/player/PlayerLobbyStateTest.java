@@ -71,7 +71,7 @@ class PlayerLobbyStateTest {
             // Verify published actions
             verify(actionPublisher).publish(new RegisterAction(gameId, result));
             verify(actionPublisher).publish(new PlayersAction(List.of(result)), result);
-            verify(actionPublisher).publish(new LeaderAction(username));
+            verify(actionPublisher).publishLeader(result);
             verifyNoMoreInteractions(actionPublisher);
         }
     }
@@ -87,9 +87,24 @@ class PlayerLobbyStateTest {
 
         // Then
         verify(actionPublisher).publish(new PlayersAction(List.of(player1, player2)), player2);
-        verify(actionPublisher).publish(new LeaderAction("user1"), player2);
+        verify(actionPublisher).publishLeader(player1, player2);
         verify(actionPublisher, never()).publish(any(PlayersAction.class));
-        verify(actionPublisher, never()).publish(any(LeaderAction.class));
+        verify(actionPublisher, never()).publishLeader(any(Player.class));
+    }
+
+    @Test
+    void removePlayer_ShouldAnnounceNewLeaderWhenLeaderLeaves() throws GameException {
+        // Given
+        Player player1 = playerLobbyState.registerPlayer("user1");
+        Player player2 = playerLobbyState.registerPlayer("user2");
+        reset(actionPublisher);
+
+        // When
+        playerLobbyState.removePlayer(player1.getPlayerId());
+
+        // Then
+        verify(actionPublisher).publishLeader(player2);
+        assertTrue(playerLobbyState.isLeader(player2.getPlayerId()));
     }
 
     @Test
@@ -382,7 +397,7 @@ class PlayerLobbyStateTest {
         inOrder.verify(actionPublisher).publish(new ReadyAction(npc.getUsername()), player2);
         verify(actionPublisher, never()).publish(new UnreadyAction(npc.getUsername()));
         verify(actionPublisher, never()).publishExcluding(eq(new UnreadyAction(npc.getUsername())), any());
-        verify(actionPublisher, never()).publish(any(LeaderAction.class));
+        verify(actionPublisher, never()).publishLeader(any(Player.class));
     }
 
     @Test
@@ -439,7 +454,6 @@ class PlayerLobbyStateTest {
         assertEquals(
             List.of(
                 new PlayersAction(List.of(player1, (Player) npc)),
-                new LeaderAction("user1"),
                 new ReadyAction(npc.getUsername())
             ),
             state

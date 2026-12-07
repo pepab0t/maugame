@@ -5,7 +5,6 @@ public sealed interface Action permits
     DisqualifiedAction,
     DrawAction,
     EndAction,
-    LeaderAction,
     PassAction,
     PlayCardAction,
     PlayerShiftAction,

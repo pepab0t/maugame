@@ -90,6 +90,20 @@ class ActionMapperTest {
         assertThat(others.getPlayerDto()).isExactlyInstanceOf(PlayerDto.class).isEqualTo(new PlayerDto("user1"));
     }
 
+    @Test
+    void toLeaderDto_ShouldHaveLeaderTypeAndUsername() {
+        // Given
+        var leader = mock(GamePlayer.class);
+        when(leader.getUsername()).thenReturn("user1");
+
+        // When
+        var dto = mapper.toLeaderDto(leader);
+
+        // Then
+        assertThat(dto.getType()).isEqualTo(ActionType.LEADER);
+        assertThat(dto.getLeader()).isEqualTo("user1");
+    }
+
     private GamePlayer player(String playerId, String username) {
         var player = mock(GamePlayer.class);
         when(player.getPlayerId()).thenReturn(playerId);

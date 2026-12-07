@@ -30,8 +30,8 @@ The engine has the snapshot ready, `Game.getCurrentState()`:
 - It builds the actions without publishing them (`GameCore.getCurrentState`).
 - **Running:** `PlayersAction`, `StartAction`, `StartPileAction`, a `DrawAction` per player with their full
   hand, `PlayerShiftAction`, `SendRankAction`.
-- **Lobby:** `PlayerLobbyState.getCurrentState()` gives `PlayersAction`, `LeaderAction`, and `ReadyAction`
-  for each ready player.
+- **Lobby:** `PlayerLobbyState.getCurrentState()` gives `PlayersAction` and `ReadyAction` for each ready
+  player. The leader is not an action any more, so the server has to add the `LEADER` message itself.
 - **Finish:** an empty list.
 
 Nothing calls it yet. The old `game.sendCurrentStateTo(playerId)` call in `GameHandler` was removed with the

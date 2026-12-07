@@ -1,6 +1,7 @@
 package dev.cerios.maugame.websocket.mapper;
 
 import dev.cerios.maugame.mauengine.card.CardType;
+import dev.cerios.maugame.mauengine.game.GamePlayer;
 import dev.cerios.maugame.mauengine.game.action.*;
 import dev.cerios.maugame.websocket.dto.action.*;
 import dev.cerios.maugame.websocket.dto.player.PlayerDto;
@@ -81,7 +82,8 @@ public abstract class ActionMapper {
     public abstract DestroyActionDto toDto(DestroyAction action);
 
     @Mapping(target = "type", constant = "LEADER")
-    public abstract LeaderActionDto toDto(LeaderAction action);
+    @Mapping(target = "leader", source = "username")
+    public abstract LeaderActionDto toLeaderDto(GamePlayer leader);
 
     protected PlayerDto mapRegisterPlayer(RegisterAction action, boolean isMe) {
         return isMe ? playerMapper.toPrivateDto(action.player()) : playerMapper.toPublicDto(action.player());

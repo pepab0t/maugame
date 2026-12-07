@@ -136,12 +136,12 @@ class ActionDispatcherTest {
     @Test
     void broadcast_ShouldSendSameDtoOncePerRecipient() {
         // Given
-        var leader = new LeaderAction("user1");
-        var dto = mock(LeaderActionDto.class);
-        when(actionMapper.toDto(leader)).thenReturn(dto);
+        var ready = new ReadyAction("user1");
+        var dto = mock(ReadyActionDto.class);
+        when(actionMapper.toDto(ready)).thenReturn(dto);
 
         // When
-        dispatcher.accept(leader, List.of("a", "b"));
+        dispatcher.accept(ready, List.of("a", "b"));
 
         // Then
         assertThat(sentActions()).containsExactly(
@@ -153,10 +153,27 @@ class ActionDispatcherTest {
     @Test
     void broadcast_ShouldSendNothingWithoutRecipients() {
         // When
-        dispatcher.accept(new LeaderAction("user1"), List.of());
+        dispatcher.accept(new ReadyAction("user1"), List.of());
 
         // Then
         verifyNoInteractions(messageSender);
+    }
+
+    @Test
+    void dispatchLeader_ShouldSendLeaderDtoOncePerRecipient() {
+        // Given
+        var leader = mock(GamePlayer.class);
+        var dto = mock(LeaderActionDto.class);
+        when(actionMapper.toLeaderDto(leader)).thenReturn(dto);
+
+        // When
+        dispatcher.dispatchLeader(leader, List.of("a", "b"));
+
+        // Then
+        assertThat(sentActions()).containsExactly(
+            Map.entry("a", List.of(dto)),
+            Map.entry("b", List.of(dto))
+        );
     }
 
     private GamePlayer player(String playerId) {

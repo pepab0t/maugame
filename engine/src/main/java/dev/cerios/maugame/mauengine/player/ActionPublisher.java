@@ -1,5 +1,6 @@
 package dev.cerios.maugame.mauengine.player;
 
+import dev.cerios.maugame.mauengine.game.LeaderListener;
 import dev.cerios.maugame.mauengine.game.action.Action;
 import dev.cerios.maugame.mauengine.game.action.ActionListener;
 import dev.cerios.maugame.mauengine.game.action.DisqualifiedAction;
@@ -17,12 +18,17 @@ public interface ActionPublisher {
     void publish(Action action, Player recipient);
 
     void publishExcluding(Action action, Player excluded);
+
+    void publishLeader(Player leader);
+
+    void publishLeader(Player leader, Player recipient);
 }
 
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class ActionPublisherImpl implements ActionPublisher {
 
     private final ActionListener actionListener;
+    private final LeaderListener leaderListener;
     private final Supplier<Collection<Player>> players;
 
     public void publish(Action action) {
@@ -40,9 +46,21 @@ class ActionPublisherImpl implements ActionPublisher {
         actionListener.accept(action, recipients);
     }
 
+    public void publishLeader(Player leader) {
+        leaderListener.accept(leader, humanPlayerIds());
+    }
+
+    public void publishLeader(Player leader, Player recipient) {
+        leaderListener.accept(leader, List.of(recipient.getPlayerId()));
+    }
+
     private List<String> recipientsOf(Action action) {
         if (action instanceof DisqualifiedAction disqualified)
             return List.of(disqualified.getPlayer().getPlayerId());
+        return humanPlayerIds();
+    }
+
+    private List<String> humanPlayerIds() {
         return players.get().stream()
             .filter(p -> !(p instanceof NpcPlayer))
             .map(Player::getPlayerId)

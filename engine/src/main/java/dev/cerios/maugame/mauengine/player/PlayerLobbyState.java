@@ -65,9 +65,9 @@ public class PlayerLobbyState extends PlayerReadyStorage {
         publisher.publish(new PlayersAction(List.copyOf(players.valueList())), player);
         if (leader == null) {
             leader = player;
-            publisher.publish(new LeaderAction(leader.getUsername()));
+            publisher.publishLeader(leader);
         } else {
-            publisher.publish(new LeaderAction(leader.getUsername()), player);
+            publisher.publishLeader(leader, player);
         }
         for (var r : readyStates.values()) {
             if (r.set(false))
@@ -121,7 +121,7 @@ public class PlayerLobbyState extends PlayerReadyStorage {
             return;
         } else if (leader == player) {
             leader = nonNpcs.getFirst();
-            publisher.publish(new LeaderAction(leader.getUsername()));
+            publisher.publishLeader(leader);
         }
 
         for (var ready : readyStates.values()) {
@@ -198,8 +198,6 @@ public class PlayerLobbyState extends PlayerReadyStorage {
     public List<Action> getCurrentState() {
         List<Action> actions = new LinkedList<>();
         actions.add(new PlayersAction(List.copyOf(players.valueList())));
-        if (leader != null)
-            actions.add(new LeaderAction(leader.getUsername()));
         for (var p : players.valueList()) {
             if (readyStates.get(p.getPlayerId()).get())
                 actions.add(new ReadyAction(p.getUsername()));

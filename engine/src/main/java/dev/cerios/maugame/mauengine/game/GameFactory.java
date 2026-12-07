@@ -17,18 +17,19 @@ import static dev.cerios.maugame.mauengine.locking.LockUtils.wrapLock;
 public class GameFactory {
     private final Random random;
 
-    public Game createGame(GameSettings settings, ActionListener actionListener) {
+    public Game createGame(GameSettings settings, ActionListener actionListener, LeaderListener leaderListener) {
         return createGame(
             settings.getMinPlayers(),
             settings.getMaxPlayers(),
             settings.getTurnTimeoutMs(),
             settings.getNpcIntervalMs(),
-            actionListener
+            actionListener,
+            leaderListener
         );
     }
 
     private Game createGame(int minPlayers, int maxPlayers, long turnTimeoutMs, long npcIntervalMs,
-                            ActionListener actionListener) {
+                            ActionListener actionListener, LeaderListener leaderListener) {
         var gameId = UUID.randomUUID();
         var globalLock = new ReentrantReadWriteLock(true);
         var playerStateFactory = new PlayerStateFactory(
@@ -40,7 +41,7 @@ public class GameFactory {
             turnTimeoutMs,
             npcIntervalMs
         );
-        var playerContext = new PlayerContext(playerStateFactory, actionListener);
+        var playerContext = new PlayerContext(playerStateFactory, actionListener, leaderListener);
         var cardManager = CardManager.create(random, new CardComparer());
         var core = new GameCore(cardManager, playerContext, gameId);
         var game = new Game(gameId, core, playerContext, globalLock);

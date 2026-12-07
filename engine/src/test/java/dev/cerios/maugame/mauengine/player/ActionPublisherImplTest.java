@@ -1,5 +1,6 @@
 package dev.cerios.maugame.mauengine.player;
 
+import dev.cerios.maugame.mauengine.game.GamePlayer;
 import dev.cerios.maugame.mauengine.game.action.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -19,16 +20,21 @@ class ActionPublisherImplTest {
 
     private final List<Player> players = new ArrayList<>(List.of(alice, bob, npc));
     private final List<Delivery> deliveries = new ArrayList<>();
+    private final List<LeaderEvent> leaderEvents = new ArrayList<>();
 
     private ActionPublisherImpl publisher;
 
     private record Delivery(Action action, List<String> recipientIds) {
     }
 
+    private record LeaderEvent(GamePlayer leader, List<String> recipientIds) {
+    }
+
     @BeforeEach
     void setUp() {
         publisher = new ActionPublisherImpl(
             (action, recipientIds) -> deliveries.add(new Delivery(action, recipientIds)),
+            (leader, recipientIds) -> leaderEvents.add(new LeaderEvent(leader, recipientIds)),
             () -> players
         );
     }
@@ -36,7 +42,7 @@ class ActionPublisherImplTest {
     @Test
     void publish_ShouldSendToHumanPlayersOnly() {
         // Given
-        var action = new LeaderAction("alice");
+        var action = new ReadyAction("alice");
 
         // When
         publisher.publish(action);
@@ -83,9 +89,28 @@ class ActionPublisherImplTest {
     }
 
     @Test
+    void publishLeader_ShouldAnnounceToHumanPlayersOnly() {
+        // When
+        publisher.publishLeader(alice);
+
+        // Then
+        assertThat(leaderEvents).containsExactly(new LeaderEvent(alice, List.of("alice-id", "bob-id")));
+        assertThat(deliveries).isEmpty();
+    }
+
+    @Test
+    void publishLeaderToRecipient_ShouldAnnounceOnlyToRecipient() {
+        // When
+        publisher.publishLeader(alice, bob);
+
+        // Then
+        assertThat(leaderEvents).containsExactly(new LeaderEvent(alice, List.of("bob-id")));
+    }
+
+    @Test
     void publish_RecipientsShouldNotReflectLaterPlayerChanges() {
         // Given
-        publisher.publish(new LeaderAction("alice"));
+        publisher.publish(new ReadyAction("alice"));
 
         // When
         players.add(new Player("carol-id", "carol", gameId));

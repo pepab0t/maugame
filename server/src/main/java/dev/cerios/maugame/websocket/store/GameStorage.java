@@ -74,7 +74,7 @@ public class GameStorage {
     public GamePlayer registerToNew(String username, String gameName, boolean isPrivate)
         throws LobbyAlreadyExistsException {
 
-        var newGame = gameFactory.createGame(mauSettings, dispatcher);
+        var newGame = gameFactory.createGame(mauSettings, dispatcher, dispatcher::dispatchLeader);
         runLocked(
             lock.writeLock(), () -> {
                 if (gameRefs.containsKey(gameName)) {
@@ -114,7 +114,7 @@ public class GameStorage {
     }
 
     private Game createAndStorePublicGame() {
-        var g = gameFactory.createGame(mauSettings, dispatcher);
+        var g = gameFactory.createGame(mauSettings, dispatcher, dispatcher::dispatchLeader);
         publicGames.putLast(g.getId(), new NamedGame(g));
         g.listenStart(this::remove);
         return g;

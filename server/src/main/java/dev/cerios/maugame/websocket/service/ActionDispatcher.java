@@ -1,5 +1,6 @@
 package dev.cerios.maugame.websocket.service;
 
+import dev.cerios.maugame.mauengine.game.GamePlayer;
 import dev.cerios.maugame.mauengine.game.action.*;
 import dev.cerios.maugame.websocket.dto.action.ActionDto;
 import dev.cerios.maugame.websocket.mapper.ActionMapper;
@@ -34,7 +35,6 @@ public class ActionDispatcher implements ActionListener {
             case ReadyAction ready -> sendToAll(actionMapper.toDto(ready), recipientIds);
             case UnreadyAction unready -> sendToAll(actionMapper.toDto(unready), recipientIds);
             case DestroyAction destroy -> handle(destroy, recipientIds);
-            case LeaderAction leader -> sendToAll(actionMapper.toDto(leader), recipientIds);
         }
     }
 
@@ -49,6 +49,10 @@ public class ActionDispatcher implements ActionListener {
                 messageSender.enqueue(recipient, otherRegistration);
             }
         }
+    }
+
+    public void dispatchLeader(GamePlayer leader, List<String> recipientIds) {
+        sendToAll(actionMapper.toLeaderDto(leader), recipientIds);
     }
 
     private void sendToAll(ActionDto dto, List<String> recipientIds) {

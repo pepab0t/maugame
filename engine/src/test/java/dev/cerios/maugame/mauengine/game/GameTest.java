@@ -1,6 +1,7 @@
 package dev.cerios.maugame.mauengine.game;
 
 import dev.cerios.maugame.mauengine.TestUtils.ActionCollector;
+import dev.cerios.maugame.mauengine.TestUtils.LeaderEvent;
 import dev.cerios.maugame.mauengine.exception.MauEngineBaseException;
 import dev.cerios.maugame.mauengine.game.action.*;
 import dev.cerios.maugame.mauengine.player.Player;
@@ -39,7 +40,8 @@ class GameTest {
     @BeforeEach
     void setUp() {
         collector = createCollector();
-        game = new GameFactory(new Random(42)).createGame(SETTINGS, collector.getListener());
+        game = new GameFactory(new Random(42)).createGame(
+            SETTINGS, collector.getListener(), collector.getLeaderListener());
     }
 
     private void startGame() throws MauEngineBaseException {
@@ -104,6 +106,19 @@ class GameTest {
     }
 
     @Test
+    void registerPlayer_ShouldAnnounceLeaderToAllAndExistingLeaderOnlyToJoiner() throws MauEngineBaseException {
+        // When
+        var player1 = game.registerPlayer("user1");
+        var player2 = game.registerPlayer("user2");
+
+        // Then
+        assertThat(collector.getLeaderEvents()).containsExactly(
+            new LeaderEvent(player1, List.of(player1.getPlayerId())),
+            new LeaderEvent(player1, List.of(player2.getPlayerId()))
+        );
+    }
+
+    @Test
     void start_DrawActionShouldNotReflectLaterHandChanges() throws MauEngineBaseException {
         // Given
         startGame();
@@ -157,7 +172,6 @@ class GameTest {
         // Then
         assertThat(state).containsExactly(
             new PlayersAction(game.getAllPlayers().stream().map(Player.class::cast).toList()),
-            new LeaderAction("user1"),
             new ReadyAction("user1")
         );
         assertThat(collector.getActions()).isEmpty();
