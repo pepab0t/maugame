@@ -1,7 +1,6 @@
 package dev.cerios.maugame.websocket.dto.action;
 
 import dev.cerios.maugame.mauengine.card.Card;
-import dev.cerios.maugame.mauengine.game.action.Action;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
 
@@ -10,7 +9,7 @@ import lombok.Getter;
 public class CardActionDto extends ActionDto {
     private final Card card;
 
-    public CardActionDto(Action.ActionType type, Card card) {
+    public CardActionDto(ActionType type, Card card) {
         super(type);
         this.card = card;
     }

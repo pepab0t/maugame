@@ -1,6 +1,5 @@
 package dev.cerios.maugame.websocket.dto.action;
 
-import dev.cerios.maugame.mauengine.game.action.Action;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.ToString;
@@ -16,7 +15,7 @@ public class EndActionDto extends ActionDto {
     private final List<String> playerRank;
     private final Map<String, Integer> scores;
 
-    public EndActionDto(Action.ActionType type, List<String> playerRank, Map<String, Integer> scores) {
+    public EndActionDto(ActionType type, List<String> playerRank, Map<String, Integer> scores) {
         super(type);
         this.playerRank = playerRank;
         this.scores = scores;

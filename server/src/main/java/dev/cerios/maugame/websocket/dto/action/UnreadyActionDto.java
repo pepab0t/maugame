@@ -1,6 +1,5 @@
 package dev.cerios.maugame.websocket.dto.action;
 
-import dev.cerios.maugame.mauengine.game.action.Action;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.ToString;
@@ -11,7 +10,7 @@ import lombok.ToString;
 public class UnreadyActionDto extends ActionDto {
     private final String username;
 
-    public UnreadyActionDto(Action.ActionType type, String username) {
+    public UnreadyActionDto(ActionType type, String username) {
         super(type);
         this.username = username;
     }

@@ -9,9 +9,4 @@ public record PlayCardAction(Player player, Card card, Color nextColor) implemen
     public PlayCardAction(Player player, Card card) {
         this(player, card, null);
     }
-
-    @Override
-    public ActionType getType() {
-        return ActionType.PLAY_CARD;
-    }
 }

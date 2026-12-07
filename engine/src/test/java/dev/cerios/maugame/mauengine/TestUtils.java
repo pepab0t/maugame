@@ -4,9 +4,7 @@ import dev.cerios.maugame.mauengine.game.action.Action;
 import dev.cerios.maugame.mauengine.game.action.ActionListener;
 import lombok.Getter;
 
-import java.util.Collections;
-import java.util.LinkedList;
-import java.util.List;
+import java.util.*;
 
 public class TestUtils {
 
@@ -30,8 +28,12 @@ public class TestUtils {
 
     public static class ActionCollector {
         private final List<Action> actions = Collections.synchronizedList(new LinkedList<>());
+        private final Map<Action, List<String>> recipients = Collections.synchronizedMap(new IdentityHashMap<>());
         @Getter
-        private final ActionListener listener = (action, _) -> actions.add(action);
+        private final ActionListener listener = (action, recipientIds) -> {
+            actions.add(action);
+            recipients.put(action, recipientIds);
+        };
 
         private ActionCollector() {}
 
@@ -43,8 +45,13 @@ public class TestUtils {
             return getActions().stream().filter(type::isInstance).map(type::cast).toList();
         }
 
+        public List<String> getRecipients(Action action) {
+            return recipients.get(action);
+        }
+
         public void clear() {
             actions.clear();
+            recipients.clear();
         }
     }
 }

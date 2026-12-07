@@ -1,6 +1,5 @@
 package dev.cerios.maugame.websocket.dto.action;
 
-import dev.cerios.maugame.mauengine.game.action.Action;
 import dev.cerios.maugame.websocket.dto.player.PlayerDto;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
@@ -16,7 +15,7 @@ public class RegisterActionDto extends PlayerActionDto {
 
     public RegisterActionDto(
             UUID gameId,
-            Action.ActionType type,
+            ActionType type,
             PlayerDto playerDto
     ) {
         super(type, playerDto);

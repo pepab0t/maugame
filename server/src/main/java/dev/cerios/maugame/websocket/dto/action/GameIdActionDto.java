@@ -1,6 +1,5 @@
 package dev.cerios.maugame.websocket.dto.action;
 
-import dev.cerios.maugame.mauengine.game.action.Action;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
 
@@ -9,7 +8,7 @@ import lombok.Getter;
 public class GameIdActionDto extends ActionDto {
     private final String gameId;
 
-    public GameIdActionDto(Action.ActionType type, String gameId) {
+    public GameIdActionDto(ActionType type, String gameId) {
         super(type);
         this.gameId = gameId;
     }

@@ -15,9 +15,4 @@ public final class PlayerShiftAction implements Action {
     private final Player player;
     @EqualsAndHashCode.Exclude
     private final long expireAtMs;
-
-    @Override
-    public ActionType getType() {
-        return ActionType.PLAYER_SHIFT;
-    }
 }

@@ -17,25 +17,4 @@ public sealed interface Action permits
     StartAction,
     StartPileAction,
     UnreadyAction {
-    ActionType getType();
-
-    enum ActionType {
-        REGISTER_PLAYER,
-        PLAY_CARD,
-        DRAW,
-        HIDDEN_DRAW,
-        PASS,
-        PLAYER_SHIFT,
-        START_GAME,
-        END_GAME,
-        PLAYER_RANK,
-        PLAYERS,
-        START_PILE,
-        REMOVE_PLAYER,
-        DISQUALIFIED,
-        READY,
-        UNREADY,
-        DESTROY,
-        LEADER
-    }
 }

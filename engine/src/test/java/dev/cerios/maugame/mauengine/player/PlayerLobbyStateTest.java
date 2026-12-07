@@ -77,6 +77,22 @@ class PlayerLobbyStateTest {
     }
 
     @Test
+    void registerPlayer_ShouldSendPlayersAndCurrentLeaderOnlyToJoiner() throws GameException {
+        // Given
+        Player player1 = playerLobbyState.registerPlayer("user1");
+        reset(actionPublisher);
+
+        // When
+        Player player2 = playerLobbyState.registerPlayer("user2");
+
+        // Then
+        verify(actionPublisher).publish(new PlayersAction(List.of(player1, player2)), player2);
+        verify(actionPublisher).publish(new LeaderAction("user1"), player2);
+        verify(actionPublisher, never()).publish(any(PlayersAction.class));
+        verify(actionPublisher, never()).publish(any(LeaderAction.class));
+    }
+
+    @Test
     void registerPlayer_ShouldThrowExceptionForDuplicateUsername() throws GameException {
         // Given
         String username = "testUser";

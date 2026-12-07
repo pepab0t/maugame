@@ -56,19 +56,51 @@ class GameTest {
         startGame();
 
         // Then
-        assertThat(collector.getActions()).extracting(Action::getType).containsExactly(
-            Action.ActionType.READY,
-            Action.ActionType.READY,
-            Action.ActionType.START_GAME,
-            Action.ActionType.START_PILE,
-            Action.ActionType.DRAW,
-            Action.ActionType.DRAW,
-            Action.ActionType.PLAYER_SHIFT
+        assertThat(collector.getActions()).extracting(Object::getClass).containsExactly(
+            ReadyAction.class,
+            ReadyAction.class,
+            StartAction.class,
+            StartPileAction.class,
+            DrawAction.class,
+            DrawAction.class,
+            PlayerShiftAction.class
         );
         var draws = collector.getActions(DrawAction.class);
         assertThat(draws).extracting(DrawAction::player).containsExactlyInAnyOrderElementsOf(game.getAllPlayers());
         assertThat(game.getAllPlayers()).extracting(GamePlayer::getGameId).containsOnly(game.getId());
         assertThat(draws).allSatisfy(draw -> assertThat(draw.cardsDrawn()).hasSize(4));
+    }
+
+    @Test
+    void start_DrawActionsShouldGoToAllPlayers() throws MauEngineBaseException {
+        // When
+        startGame();
+
+        // Then
+        var playerIds = game.getAllPlayers().stream().map(GamePlayer::getPlayerId).toList();
+        assertThat(collector.getActions(DrawAction.class)).allSatisfy(
+            draw -> assertThat(collector.getRecipients(draw)).containsExactlyInAnyOrderElementsOf(playerIds)
+        );
+    }
+
+    @Test
+    void registerPlayer_ShouldPublishToHumanPlayersOnly() throws MauEngineBaseException {
+        // Given
+        var player1 = game.registerPlayer("user1");
+        var npc = game.addNpc(player1.getPlayerId());
+
+        // When
+        var player2 = game.registerPlayer("user2");
+
+        // Then
+        var registrations = collector.getActions(RegisterAction.class);
+        assertThat(registrations).extracting(RegisterAction::player).containsExactly(player1, npc, player2);
+        assertThat(collector.getRecipients(registrations.get(1))).containsExactly(player1.getPlayerId());
+        assertThat(collector.getRecipients(registrations.get(2)))
+            .containsExactlyInAnyOrder(player1.getPlayerId(), player2.getPlayerId());
+        assertThat(collector.getActions()).allSatisfy(
+            action -> assertThat(collector.getRecipients(action)).doesNotContain(npc.getPlayerId())
+        );
     }
 
     @Test
@@ -99,14 +131,14 @@ class GameTest {
         List<Action> state = game.getCurrentState();
 
         // Then
-        assertThat(state).extracting(Action::getType).containsExactly(
-            Action.ActionType.PLAYERS,
-            Action.ActionType.START_GAME,
-            Action.ActionType.START_PILE,
-            Action.ActionType.DRAW,
-            Action.ActionType.DRAW,
-            Action.ActionType.PLAYER_SHIFT,
-            Action.ActionType.PLAYER_RANK
+        assertThat(state).extracting(Object::getClass).containsExactly(
+            PlayersAction.class,
+            StartAction.class,
+            StartPileAction.class,
+            DrawAction.class,
+            DrawAction.class,
+            PlayerShiftAction.class,
+            SendRankAction.class
         );
         assertThat(collector.getActions()).isEmpty();
     }

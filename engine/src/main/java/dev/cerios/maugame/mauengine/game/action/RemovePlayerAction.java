@@ -7,9 +7,4 @@ public record RemovePlayerAction(Player player, int recycledCards) implements Ac
     public RemovePlayerAction(Player player) {
         this(player, player.getHand().size());
     }
-
-    @Override
-    public ActionType getType() {
-        return ActionType.REMOVE_PLAYER;
-    }
 }

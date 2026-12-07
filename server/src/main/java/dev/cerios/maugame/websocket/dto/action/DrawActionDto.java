@@ -1,8 +1,6 @@
 package dev.cerios.maugame.websocket.dto.action;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
 import dev.cerios.maugame.mauengine.card.Card;
-import dev.cerios.maugame.mauengine.game.action.Action;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
 
@@ -14,7 +12,7 @@ import java.util.List;
 public class DrawActionDto extends ActionDto {
     private final List<Card> cards;
 
-    public DrawActionDto(Action.ActionType type, List<Card> cards) {
+    public DrawActionDto(ActionType type, List<Card> cards) {
         super(type);
         this.cards = Collections.unmodifiableList(cards);
     }

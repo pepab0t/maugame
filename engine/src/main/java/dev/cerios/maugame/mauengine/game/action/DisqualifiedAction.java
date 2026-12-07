@@ -15,9 +15,4 @@ public final class DisqualifiedAction implements Action {
         this.message = "";
         this.player = player;
     }
-
-    @Override
-    public ActionType getType() {
-        return ActionType.DISQUALIFIED;
-    }
 }
